@@ -1,0 +1,24 @@
+const vm=require('node:vm'),assert=require('node:assert/strict'),fs=require('node:fs');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../index.html'),'utf8');
+const code=html.slice(html.indexOf('/* Independent live guitar fretboard window.'),html.lastIndexOf('</script>'));
+class Element {
+ constructor(){this.children=[];this.style={setProperty(){}};this.className='';this.textContent='';this.classList={toggle(){},contains:k=>this.className.split(' ').includes(k)}}
+ append(...kids){this.children.push(...kids)}
+ replaceChildren(){this.children=[]}
+ setAttribute(){}
+}
+function doc(){const all={};return {getElementById:id=>all[id]??=(new Element()),createElement:()=>new Element(),open(){},write(){},close(){}}}
+let popup={closed:false,document:doc(),addEventListener(){},close(){this.closed=true},focus(){}};
+let visual={closed:false},ctx={document:doc(),window:{open:()=>popup,addEventListener(){}},screen:{availWidth:1400,availHeight:800},Date,setInterval(){},toast(){},POP:{w:visual},live:false,srcLabel:'NO SOURCE',A:{vol:0,tonal:0,chroma:Array(12).fill(0)},GU:{keyLock:null,chord:-1,mic:{on:false}},TUNE:[64,59,55,50,45,40],STR:['e','B','G','D','A','E'],SCALES:{major:{name:'Major',iv:[0,2,4,5,7,9,11]},minor:{name:'Minor',iv:[0,2,3,5,7,8,10]},majp:{name:'Major pentatonic',iv:[0,2,4,7,9]}},QUAL:{'':[0,4,7],m:[0,3,7]},DEG_NAME:['1','b2','2','b3','3','4','b5','5','b6','6','b7','7'],pcOf:m=>m%12,keyRef:k=>k.root,keyLabel:k=>'C major',idName:id=>'C',nName:pc=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][pc]};
+ctx.gKey=()=>({root:0,minor:false,auto:!ctx.GU.keyLock,sure:!!ctx.GU.keyLock});
+vm.createContext(ctx);vm.runInContext(code,ctx);
+const run=s=>vm.runInContext(s,ctx);
+run('fretPopOpen()');assert.equal(run('FRETPOP.cells.length'),150);assert.equal(run('FRETPOP.cells[0].midi'),64);assert.equal(run('FRETPOP.cells[149].midi'),64);assert.equal(run('FRETPOP.cells[12].pc'),4);
+assert.equal(run('FRETPOP.cells.some(o=>o.dot.classList.contains("show"))'),false);
+ctx.GU.keyLock={root:0,minor:false};run('fretPopFrame(true)');assert.equal(run('FRETPOP.cells[0].dot.textContent'),'E');assert.equal(run('FRETPOP.cells[1].dot.textContent'),'F');assert.equal(run('FRETPOP.cells[1].dot.classList.contains("scale")'),true);
+run('FRETPOP.scale="majp";fretPopFrame(true)');assert.equal(run('FRETPOP.cells[1].dot.classList.contains("scale")'),false);
+ctx.live=true;ctx.A.vol=.6;ctx.A.tonal=.8;ctx.A.chroma[0]=1;ctx.A.chroma[4]=.8;ctx.GU.chord=0;run('fretPopFrame(true)');assert.equal(run('FRETPOP.cells[0].dot.classList.contains("chord")'),true);assert.equal(run('FRETPOP.cells[0].dot.classList.contains("heard")'),true);
+ctx.GU.mic={on:true,stab:2,rms:.05,midi:64};run('fretPopFrame(true)');assert.equal(run('FRETPOP.cells[0].dot.classList.contains("guitar")'),true);assert.equal(run('FRETPOP.cells[12].dot.classList.contains("guitar")'),false);
+run('FRETPOP.frets=22;fretPopBuild()');assert.equal(run('FRETPOP.cells.length'),138);
+run('fretPopClose()');assert.equal(visual.closed,false);assert.equal(run('FRETPOP.w'),null);
+console.log('PASS: six strings, 24/22 frets, pitch mapping, key and scale, chord/played/mic highlights and separate window lifecycle');
