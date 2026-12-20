@@ -229,11 +229,13 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 ---
 
-## Scenes (87)
+## Scenes (88)
 
 **Golden ratio and geometry:** Sunflower · Golden Spiral · Kaleido Bloom · Spiral Scope · Fib Tunnel · Golden Tunnel · Flower of Life · Sri Yantra · Yin-Yang & Bagua · Merkaba & Platonic Solids · Tree of Life · Symmetric Maze · Quasicrystal · Cymatics
 
-**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
+**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · **Terzan 5 · Star Cluster Flight** · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
+
+**Terzan 5 flight:** A procedural 70,000-star 3D reconstruction inspired by the [NASA Webb/Hubble Terzan 5 image](https://science.nasa.gov/asset/webb/terzan-5-webb-and-hubble-compass-image/). Select **Terzan 5 · Star Cluster Flight** under Scene. Use **W/S** to move forward/back, **A/D** to strafe, **Q/E** to descend/ascend, **arrow keys** to look, **Shift** for boost, **Space** to toggle slow cruise, and **Home** to reset. Use **[ / ]** to switch scenes, or the visual pop-out button (W moves forward in this scene). Stars keep fixed spatial positions as the viewpoint moves. Music adds subtle brightness without changing the star positions or colors. The star depths, luminosities and positions are illustrative, not measured astrometry. The scene renders without the usual cinematic post-processing in WebGL to preserve its star colors and dark background. Image reference: NASA, ESA, CSA, STScI, Giorgia Zullo and Francesco Ferraro (University of Bologna); processing Alyssa Pagan (STScI).
 
 **Higher dimensions and mathematics:** Hypercube 4D · Hopf Fibration · Clifford Torus · Torus Knots · Strange Attractors · Harmonograph · Möbius Wave · Möbius Flow · Pendulum Wave · Quantum Orbitals · Quantum Interference
 
