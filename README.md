@@ -140,8 +140,8 @@ With a Multi-Output Device, the Mac volume keys do not work. Set the volume on t
 
 Click **Picture in picture** (or press **Q**). The visuals move into a floating Chrome picture-in-picture window. This window has no tabs, no address bar and no sharing bar, only a thin title bar.
 
-- Drag it to the TV, then double-click it to make it as large as Chrome allows.
-- Chrome limits its maximum size and does not allow full screen in it, so it does not cover the whole screen.
+- Drag it to the TV, then **double-click it for full screen**. Chrome does not allow full screen inside a picture-in-picture window, so Fibwave moves the visuals back into the main window and makes that full screen. If you clicked **Find screens** before (Chrome asks once for permission), the full screen opens on the screen where the picture-in-picture window was, for example the TV. Without that permission it opens on the screen of the main Chrome window.
+- The sharing bar does not show in full screen. Press **Esc** to leave full screen.
 - Close it (or press **Q** again) to bring the visuals back. Needs Chrome 116 or newer on a computer.
 
 ## Playing on a TV
@@ -190,7 +190,8 @@ If you drag the pop-out window from one screen to another, Auto mode sets itself
 | **P** | Next palette |
 | **L** | Names (explanations on screen) on / off |
 | **K** | Key colours on / off |
-| **G** | Film look on / off |
+| **G** | Film look on / off (grain, colour fringes) |
+| **Z** | Next colour look (Cinema, Film print, Bleach bypass, Neon noir, Classic) |
 | **I** | Hit FX on / off |
 | **J** | Test a big hit |
 | **B** | Photo backdrop on / off |
@@ -217,6 +218,7 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 - **Photo backdrop**, **Photo shape** (card, glass sphere, prism, aquarium), **Photo spin**, **Captions**.
 - **Gain**, **Trails**, **Impact**, **Glow**.
 - **Hit FX**, **Film**, **Key colours**.
+- **Look**, **Lens**, **Cinema bars**: see *Cinematic finish* below.
 - **Gentle flashes**: softer flashes, for people sensitive to flashing light.
 - **Dim when quiet**: quiet parts are darker; loud parts and new notes bring the light back.
 - **Motion**: Smooth, Balanced or Punchy.
@@ -249,6 +251,25 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 **Photos and presets:** Nature & Wonders · Ancient & Esoteric (Wikimedia Commons photos; photos with people are skipped) · MilkDrop Classics · Video Synth
 
 ---
+
+## Cinematic finish
+
+Every scene goes through one GPU finishing step, like the colour grade and lens of a film camera. Fibwave keeps your choices for the next visit.
+
+- **Look** (or press **Z**): a film tone curve (AgX) with a colour grade. Midtones stay the same. Plain white becomes a soft bright tone, and only real glow (bright light from the bloom) reaches full white. So the brightest points look hot, and very bright colours keep their colour on a drop and do not become flat white.
+  - *Cinema* (default): rich colour, blue-green shadows, warm highlights.
+  - *Film print*: warmer, softer contrast, slightly faded blacks (no fade with the OLED screen setting).
+  - *Bleach bypass*: low colour, hard contrast.
+  - *Neon noir*: strong colour, magenta-blue shadows, cyan highlights.
+  - *Classic*: the earlier Fibwave finish, with no film curve.
+  With a film look, the grain looks like film: soft clumps, strongest in the midtones, a new pattern 24 times a second, and the picture moves very slightly, as film does in a projector (gate weave). **Film** (G) off makes the grain weaker and stops the weave.
+- **Lens**
+  - *Subtle* (default): halation (warm red glow round bright parts, as on film) and lens dust that lights up when bright light falls on it.
+  - *Anamorphic*: also thin blue horizontal streaks from small hot points, stronger on the drop.
+  - *Off*: no lens effects.
+- **Cinema bars**: 2.39:1 widescreen bars. *With the music*: the bars close in for calm parts and build-ups and open wide on the drop. *Always*: the bars stay on. *Off* (default).
+
+Calm scenes get weaker lens effects, and **Gentle flashes** makes the drop boosts smaller. The finish needs WebGL2. Without it, Fibwave uses the simple 2D finish.
 
 ## Sung words
 

@@ -458,6 +458,9 @@ body:not(.locked) #showUi{display:none}
     <label class="chk" for="hitfx"><input type="checkbox" id="hitfx" checked> Hit FX</label>
     <label class="ctl" for="glow">Glow <input type="range" id="glow" min="0" max="1.5" step="0.05" value="0.6"></label>
     <label class="chk" for="film"><input type="checkbox" id="film" checked> Film</label>
+    <label class="ctl" for="lookSel" title="Colour grade with a film tone curve. Bright parts roll off softly like film; only real glow reaches full white">Look <select id="lookSel"><option value="cinema" selected>Cinema</option><option value="kodak">Film print</option><option value="bleach">Bleach bypass</option><option value="noir">Neon noir</option><option value="classic">Classic</option></select></label>
+    <label class="ctl" for="lensSel" title="Lens character: halation (warm glow round bright parts), lens dust that lights up, and (Anamorphic) blue horizontal streaks">Lens <select id="lensSel"><option value="off">Off</option><option value="subtle" selected>Subtle</option><option value="anamorphic">Anamorphic</option></select></label>
+    <label class="ctl" for="barsSel" title="2.39:1 widescreen bars. With the music: the bars close in for calm parts and build-ups and open wide on the drop">Cinema bars <select id="barsSel"><option value="off" selected>Off</option><option value="music">With the music</option><option value="always">Always</option></select></label>
     <label class="chk" for="gentle" title="Softer flashes on big hits, for people sensitive to flashing light"><input type="checkbox" id="gentle"> Gentle flashes</label>
     <label class="chk" for="dynchk" title="Dim the picture in quiet parts; loud parts and new notes bring the light back"><input type="checkbox" id="dynchk" checked> Dim when quiet</label>
     <label class="ctl" for="motionSel" title="How smoothly the visuals follow the music">Motion <select id="motionSel"><option value="smooth">Smooth</option><option value="balanced" selected>Balanced</option><option value="punchy">Punchy</option></select></label>
@@ -1392,13 +1395,30 @@ precision highp float;uniform sampler2D uT;uniform vec2 uHp,uOut;out vec4 o;
 void main(){vec2 uv=gl_FragCoord.xy/uOut;vec3 s=texture(uT,uv+vec2(-uHp.x*2.,0.)).rgb+texture(uT,uv+vec2(uHp.x*2.,0.)).rgb+texture(uT,uv+vec2(0.,-uHp.y*2.)).rgb+texture(uT,uv+vec2(0.,uHp.y*2.)).rgb
   +(texture(uT,uv+uHp).rgb+texture(uT,uv-uHp).rgb+texture(uT,uv+vec2(uHp.x,-uHp.y)).rgb+texture(uT,uv+vec2(-uHp.x,uHp.y)).rgb)*2.;o=vec4(s/12.,1.);}`;
 const FS_POST=`#version 300 es
-precision highp float;uniform sampler2D uT,uBloom,uHold;uniform vec2 uOut,uShake;uniform float uOled;uniform float uGlow,uPulse,uTime,uFilm,uHdr,uSnare,uDrop,uImp,uShock,uFold,uTrans,uTType,uFlash,uWarm,uBrt,uHarsh,uTim,uDyn;out vec4 o;
+precision highp float;uniform sampler2D uT,uBloom,uHold,uWide,uStreak,uDirt;uniform vec2 uOut,uShake;uniform float uOled;uniform float uGlow,uPulse,uTime,uFilm,uHdr,uSnare,uDrop,uImp,uShock,uFold,uTrans,uTType,uFlash,uWarm,uBrt,uHarsh,uTim,uDyn;
+uniform float uLook,uExp,uLPow,uLSat,uHal,uStrk,uDirtA,uBars,uGrain;uniform vec3 uLift,uGain,uTintS,uTintH;out vec4 o;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 vec3 shoulder(vec3 x){vec3 k=vec3(.78);return mix(x,k+(1.-k)*(1.-exp(-(x-k)/(1.-k))),step(k,x));}
+// AgX film tone curve (after Troy Sobotka's AgX; fit by Benjamin Wrensch). In: display-encoded colour. Out: display-encoded colour.
+// Midtones stay put, plain white goes to about 0.8, and only real glow (values above 1) reaches full brightness.
+vec3 agxLook(vec3 c){
+  const mat3 M=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);
+  const mat3 Mi=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
+  c=max(c,0.);{float m=max(c.r,max(c.g,c.b));if(m>1.)c*=(2.-exp(1.-m))/m;}   // very hot colour keeps its hue (it does not wash out to white on a drop)
+  vec3 x=M*(pow(c,vec3(2.2))*uExp);
+  x=clamp(log2(max(x,1e-10)),-12.47393,4.026069);x=(x+12.47393)/16.500999;
+  vec3 x2=x*x,x4=x2*x2;x=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;
+  x=pow(max(x,0.),vec3(uLPow));float l=dot(x,vec3(.2126,.7152,.0722));x=l+uLSat*(x-l);   // the look: contrast and colour strength
+  x=max(Mi*x,0.);
+  l=dot(x,vec3(.2126,.7152,.0722));
+  x+=uTintS*(1.-l)*(1.-l)+uTintH*l*l;                                     // split toning: shadow colour and highlight colour
+  return uLift*(1.-x)+x*uGain;                                           // lift the blacks (film fade), tint the whites
+}
 void main(){
   vec2 uv=gl_FragCoord.xy/uOut;float asp=uOut.x/uOut.y;
   vec2 q=uv+uShake;
+  if(uLook>.5)q+=(vec2(n2(vec2(uTime*2.9,1.7)),n2(vec2(5.3,uTime*2.3)))-.5)*.0011*uFilm;   // gate weave: the film moves a little in the projector
   q=.5+(q-.5)/(1.+uImp*.08);                                   // zoom punch
   vec2 d=(q-.5)*vec2(asp,1.);float r=length(d);
   float ring=0.;
@@ -1411,6 +1431,13 @@ void main(){
    vec3 lw=vec3(.299,.587,.114);float l1=dot(a1,lw),l2=dot(a2,lw),l3=dot(a3,lw),l4=dot(a4,lw),lc=dot(c,lw);float mx=max(max(max(l1,l2),max(l3,l4)),lc),mn=min(min(min(l1,l2),min(l3,l4)),lc);
    float edge=(mx-mn)/(mx+.08);c=mix(c,(a1+a2+a3+a4+c*2.)/6.,smoothstep(.25,.75,edge)*.6);}     // soften jagged edges, keep soft textures
   c+=texture(uBloom,q).rgb*uGlow*(1.+uDrop*1.5+uImp);
+  if(uHal+uStrk+uDirtA>0.){                                      // lens: halation, anamorphic streak, lens dirt
+    vec3 wd=texture(uWide,q).rgb*uGlow;float wl=dot(wd,vec3(.299,.587,.114));
+    c+=vec3(1.,.36,.14)*wl*uHal;                                  // halation: warm red light leaks round bright parts (light that comes back from the film base)
+    vec3 sk=texture(uStreak,uv+uShake).rgb;sk/=1.+dot(sk,vec3(.299,.587,.114))*.6;float sl=dot(sk,vec3(.299,.587,.114));if(uFold>.5)sk*=0.;
+    c+=mix(vec3(sl),sk,.3)*vec3(.62,.8,1.18)*uStrk*(1.+(uDrop*1.4+uImp)*uFlash);   // blue horizontal streaks from the brightest points
+    c+=texture(uDirt,uv).rgb*wd*uDirtA*(1.+uDrop*uFlash);          // dust and smudges on the lens light up when bright light falls on them
+  }
   if(uTrans<1.){                                                // animated scene change
     float t=uTrans,m;vec2 hq=uv;
     if(uTType<.5)m=smoothstep(r-.12,r,t*1.3);                                  // burst from the centre
@@ -1425,14 +1452,30 @@ void main(){
   c*=1.+(uPulse*.06+uSnare*.08+uDrop*.3+uImp*.28)*uFlash;
   c*=uDyn;                                                       // quiet music: dimmer light
   c+=vec3(1.)*ring*.4*uFlash;
-  c=shoulder(max(c,0.));
+  if(uLook>.5){c=agxLook(c);
+    {float Lm=dot(c,vec3(.299,.587,.114));c+=vec3(.006,.008,.012)*(1.-smoothstep(0.,.06,Lm))*(1.-uOled);c*=1.-uOled*smoothstep(.12,.8,Lm)*.05;}}   // the film curve already calms the brightest parts
+  else{c=shoulder(max(c,0.));
   {float Lm=dot(c,vec3(.299,.587,.114));c=mix(c,c*.8+.03*(1.-uOled),smoothstep(.7,1.05,Lm)*(.7+.2*uOled));c+=vec3(.010,.012,.018)*(1.-smoothstep(0.,.09,Lm))*(1.-uOled);c*=1.-uOled*smoothstep(.12,.8,Lm)*.08;}   // balance: calm the brightest parts, open the deepest shadows a little
+  }
   c*=mix(vec3(1.),mix(vec3(.9,.97,1.1),vec3(1.1,1.,.86),uWarm),uTim);              // warm sound: golden light; cool sound: blue light
   c*=mix(1.,.8+.4*uBrt,uTim);c=mix(c,c*c*(3.-2.*clamp(c,0.,1.)),uHarsh*.45*uTim);   // dark sound: deeper; harsh sound: harder contrast
   float vg=smoothstep(1.25,.3,length((uv-.5)*vec2(asp,1.)));c*=mix(.42-.16*(1.-uBrt)*uTim,1.,vg);
-  c+=(hash(gl_FragCoord.xy+fract(uTime*7.)*91.)-.5)*(.035*uFilm+.05*uHarsh*uTim);
+  if(uLook>.5){                                                  // film grain: soft clumps, strongest in the midtones, a new grain pattern 24 times a second
+    float Lg=dot(c,vec3(.299,.587,.114)),fr=floor(uTime*24.);vec2 gp=gl_FragCoord.xy/max(1.,uOut.y/900.)*.62+vec2(hash(vec2(fr,1.)),hash(vec2(2.,fr)))*517.;
+    float gn=(n2(gp)+n2(gp*2.13+31.)*.5)/1.5-.5;c+=gn*uGrain*(.025+.11*Lg*(1.-Lg))*(.35+.65*uFilm)*(1.-.5*uOled)+(hash(gl_FragCoord.xy+fract(uTime*7.)*91.)-.5)*.05*uHarsh*uTim;
+  }else c+=(hash(gl_FragCoord.xy+fract(uTime*7.)*91.)-.5)*(.035*uFilm+.05*uHarsh*uTim);
+  if(uBars>.001&&asp<2.39){float bh=(1.-asp/2.39)*.5*uBars,py=1./uOut.y;c*=smoothstep(bh-py,bh+py,uv.y)*smoothstep(bh-py,bh+py,1.-uv.y);}   // cinema bars: 2.39:1 widescreen
   o=vec4(c,1.);
 }`;
+// anamorphic streak: a wide horizontal blur of only the brightest points (run 3 times with a larger step)
+const FS_STREAK=`#version 300 es
+precision highp float;uniform sampler2D uT,uL;uniform vec2 uOut;uniform float uStep,uCut;out vec4 o;
+void main(){vec2 uv=gl_FragCoord.xy/uOut;vec3 s=vec3(0);float W=0.;
+  for(int i=-4;i<=4;i++){float w=exp(-float(i*i)/10.);vec3 c=texture(uT,uv+vec2(float(i)*uStep,0.)).rgb;
+    if(uCut>0.){vec2 p=uv+vec2(float(i)*uStep,0.);float l=dot(c,vec3(.299,.587,.114)),lm=dot(texture(uL,p).rgb,vec3(.299,.587,.114));
+      c*=smoothstep(uCut,uCut*2.5,l)*min(l,2.)*clamp((l-lm*1.15)/max(l,1e-3)*2.5,0.,1.);}   // first pass: keep only small hot points that are much brighter than the area round them
+    s+=c*w;W+=w;}
+  o=vec4(s/W,1.);}`;
 const FS_COPY=`#version 300 es
 precision highp float;uniform sampler2D uT;uniform vec2 uOut;out vec4 o;void main(){o=texture(uT,gl_FragCoord.xy/uOut);}`;
 
@@ -1463,7 +1506,7 @@ function glInit(){
   if(!GLOK)return;
   G.fmt=gl.getExtension('EXT_color_buffer_float')?{ifmt:gl.RGBA16F,type:gl.HALF_FLOAT}:{ifmt:gl.RGBA8,type:gl.UNSIGNED_BYTE};
   G.vao=gl.createVertexArray();gl.bindVertexArray(G.vao);
-  G.pre=glProg(FSQ_VS,FS_PRE);G.down=glProg(FSQ_VS,FS_DOWN);G.up=glProg(FSQ_VS,FS_UP);G.post=glProg(FSQ_VS,FS_POST);G.copy=glProg(FSQ_VS,FS_COPY);
+  G.pre=glProg(FSQ_VS,FS_PRE);G.down=glProg(FSQ_VS,FS_DOWN);G.up=glProg(FSQ_VS,FS_UP);G.post=glProg(FSQ_VS,FS_POST);G.copy=glProg(FSQ_VS,FS_COPY);G.streak=glProg(FSQ_VS,FS_STREAK);G.dirt=glDirt();
   gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
   G.specTex=glTex(1,1,false);G.waveTex=glTex(1,1,false);
   gl.bindTexture(gl.TEXTURE_2D,G.specTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,160,1,0,gl.RED,gl.UNSIGNED_BYTE,G.specBuf);
@@ -1477,6 +1520,7 @@ function glResize(){
   let w=W/2,h=H/2;for(let i=0;i<6;i++){G.bloom.push(glTarget(w,h,true));w/=2;h/=2}
   glFree(G.scene);G.scene=null;G.w=W;G.h=H;
   glFree(G.hist);glFree(G.hold);G.hist=glTarget(W,H,true);G.hold=glTarget(W,H,true);
+  glFree(G.sA);glFree(G.sB);G.sA=glTarget(W/8,H/4,true);G.sB=glTarget(W/8,H/4,true);
 }
 function setCommon(P,w,h){
   const u=P.u,A=RA;
@@ -1496,6 +1540,40 @@ function uploadAudio(){
   gl.bindTexture(gl.TEXTURE_2D,G.waveTex);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,1,gl.RED,gl.UNSIGNED_BYTE,G.waveBuf);
 }
 function drawFSQ(){gl.drawArrays(gl.TRIANGLES,0,3)}
+// lens dirt: soft dust spots, rings and smudges, made once (no image file to download)
+function glDirt(){
+  const c=document.createElement('canvas');c.width=1024;c.height=576;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,1024,576);
+  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  g.globalCompositeOperation='lighter';
+  for(let i=0;i<140;i++){const x=rnd()*1024,y=rnd()*576,r=4+Math.pow(rnd(),3)*60,a=.04+rnd()*.16;const gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(255,250,240,'+a+')');gr.addColorStop(.7,'rgba(255,250,240,'+a*.6+')');gr.addColorStop(1,'rgba(255,250,240,0)');g.fillStyle=gr;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+    if(rnd()<.25){g.strokeStyle='rgba(255,255,255,'+a*.8+')';g.lineWidth=1+rnd()*1.5;g.beginPath();g.arc(x,y,r*.85,0,7);g.stroke()}}   // out-of-focus dust has a bright rim
+  for(let i=0;i<9;i++){const x=rnd()*1024,y=rnd()*576,l=80+rnd()*260,a=rnd()*Math.PI;g.save();g.translate(x,y);g.rotate(a);g.filter='blur(14px)';
+    g.fillStyle='rgba(255,245,230,'+(.05+rnd()*.08)+')';g.beginPath();g.ellipse(0,0,l,10+rnd()*26,0,0,7);g.fill();g.restore()}            // finger smudges
+  g.filter='none';
+  for(let i=0;i<900;i++){g.fillStyle='rgba(255,255,255,'+(rnd()*.35)+')';g.fillRect(rnd()*1024,rnd()*576,1+rnd()*1.2,1+rnd()*1.2)}       // fine specks
+  const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;
+}
+/* ---------- cinematic finish: film looks, lens and cinema bars ----------
+   exp = exposure into the film curve · pow/sat = contrast and colour strength · lift = faded blacks · gain = white tint
+   ts/th = colour added to shadows / highlights (split toning) */
+const LOOKS={
+  classic:{name:'Classic (no film curve)'},
+  cinema:{name:'Cinema',exp:1.6,pow:1.3,sat:1.38,lift:[0,0,0],gain:[1,1,1],ts:[-.006,.006,.022],th:[.022,.01,-.016]},
+  kodak:{name:'Film print',exp:1.7,pow:1.22,sat:1.2,lift:[.03,.022,.026],gain:[1,.97,.9],ts:[-.004,.008,.016],th:[.03,.012,-.02]},
+  bleach:{name:'Bleach bypass',exp:1.55,pow:1.55,sat:.6,lift:[0,0,0],gain:[.97,1,1.02],ts:[0,.004,.012],th:[.006,.006,0]},
+  noir:{name:'Neon noir',exp:1.5,pow:1.45,sat:1.75,lift:[0,0,0],gain:[1,1,1],ts:[.02,-.012,.04],th:[-.01,.02,.03]}
+};
+const LENSES={off:{name:'Off',hal:0,strk:0,dirt:0},subtle:{name:'Subtle',hal:.22,strk:0,dirt:.28},anamorphic:{name:'Anamorphic',hal:.28,strk:.35,dirt:.4}};
+const CINE={look:'cinema',lens:'subtle',bars:'off',barsNow:0};
+function cineBars(dt){   // cinema bars move with the song: closed for calm parts and build-ups, wide open on the drop
+  let tg=0;if(CINE.bars==='always')tg=1;
+  else if(CINE.bars==='music'){const sec=live?A.section:'CALM';tg=sec==='DROP'?0:sec==='GROOVE'?.35:1}
+  const k=tg<CINE.barsNow?(live&&A.section==='DROP'?7:1.5):CINE.bars==='always'?1.5:.45;CINE.barsNow+=(tg-CINE.barsNow)*Math.min(1,dt*k);return CINE.barsNow;
+}
 // render one GPU scene into the HDR scene target (with adaptive resolution)
 function glScene(sc){
   if(!sc.P){try{const key=sc.points?'galaxy':sc.fs;sc.P=G.progs[key]||(G.progs[key]=sc.points?glProg(VS_GALAXY,FS_GALAXY):glProg(FSQ_VS,sc.fs))}catch(e){sc.broken=true;toast('This scene does not run on this graphics card.');setScene(nextScene());return null}}
@@ -1538,6 +1616,13 @@ function glPost(tex,threshold){
     gl.bindFramebuffer(gl.FRAMEBUFFER,B[i].f);gl.viewport(0,0,B[i].w,B[i].h);gl.bindTexture(gl.TEXTURE_2D,B[i-1].t);
     gl.uniform2f(G.down.u.uHp,0.5/B[i-1].w,0.5/B[i-1].h);gl.uniform2f(G.down.u.uOut,B[i].w,B[i].h);drawFSQ();
   }
+  const LN=LENSES[CINE.lens]||LENSES.off,LK=LOOKS[CINE.look]||LOOKS.classic,calm=SCENES[S.scene].calm;
+  if(LN.strk>0&&G.sA){   // anamorphic streak from the eighth-size bright picture: 3 horizontal blurs, each step 5 times wider
+    gl.useProgram(G.streak.p);const su=G.streak.u;gl.uniform1i(su.uT,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,(B[3]||B[B.length-1]).t);gl.uniform1i(su.uL,1);gl.activeTexture(gl.TEXTURE0);gl.uniform2f(su.uOut,G.sA.w,G.sA.h);
+    const src=B[1]||B[0];let from=src.t,tw=G.sA.w;
+    [[G.sA,1,.35],[G.sB,5,0],[G.sA,25,0]].forEach(([T,stp,cut])=>{gl.bindFramebuffer(gl.FRAMEBUFFER,T.f);gl.viewport(0,0,T.w,T.h);gl.bindTexture(gl.TEXTURE_2D,from);
+      gl.uniform1f(su.uStep,stp/tw);gl.uniform1f(su.uCut,cut);drawFSQ();from=T.t;tw=T.w});
+  }
   gl.useProgram(G.up.p);gl.uniform1i(G.up.u.uT,0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   for(let i=B.length-1;i>0;i--){
     gl.bindFramebuffer(gl.FRAMEBUFFER,B[i-1].f);gl.viewport(0,0,B[i-1].w,B[i-1].h);gl.bindTexture(gl.TEXTURE_2D,B[i].t);
@@ -1548,7 +1633,13 @@ function glPost(tex,threshold){
   gl.useProgram(G.post.p);const u=G.post.u;
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(u.uT,0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,B[0].t);gl.uniform1i(u.uBloom,1);gl.activeTexture(gl.TEXTURE0);
-  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,G.hold.t);gl.uniform1i(u.uHold,2);gl.activeTexture(gl.TEXTURE0);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,G.hold.t);gl.uniform1i(u.uHold,2);
+  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,B[2]?B[2].t:B[0].t);gl.uniform1i(u.uWide,3);
+  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,G.sA.t);gl.uniform1i(u.uStreak,4);
+  gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,G.dirt);gl.uniform1i(u.uDirt,5);gl.activeTexture(gl.TEXTURE0);
+  {const on=LK.exp?1:0,lens=calm?.4:1;gl.uniform1f(u.uLook,on);
+   if(on){gl.uniform1f(u.uExp,LK.exp);gl.uniform1f(u.uLPow,LK.pow);gl.uniform1f(u.uLSat,LK.sat);gl.uniform3fv(u.uLift,S.oled?[0,0,0]:LK.lift);gl.uniform3fv(u.uGain,LK.gain);gl.uniform3fv(u.uTintS,LK.ts);gl.uniform3fv(u.uTintH,LK.th);gl.uniform1f(u.uGrain,S.film?1:.4)}
+   gl.uniform1f(u.uHal,LN.hal*lens);gl.uniform1f(u.uStrk,LN.strk*lens);gl.uniform1f(u.uDirtA,LN.dirt*lens);gl.uniform1f(u.uBars,cineBars(st.dtReal||1/60))}
   const fx=S.hitfx;
   gl.uniform2f(u.uOut,W,H);gl.uniform1f(u.uSnare,SCENES[S.scene].calm?0:RA.snare);gl.uniform1f(u.uDrop,SCENES[S.scene].calm?0:RA.drop);gl.uniform1f(u.uGlow,S.glow*0.28*(S.timbre&&live?0.8+0.45*TB.bright:1));gl.uniform1f(u.uPulse,SCENES[S.scene].calm?0:RA.pulse);gl.uniform1f(u.uTime,st.t);gl.uniform1f(u.uFilm,S.film?(SCENES[S.scene].calm?0.3:1):0);
   gl.uniform1f(u.uImp,fx?Math.min(1.5,A.impact*S.react*0.7):0);gl.uniform1f(u.uShock,fx?FX.shock:1);gl.uniform1f(u.uFold,fx&&FX.foldT>0?FX.fold:0);
@@ -8254,6 +8345,9 @@ focusSel.onchange=e=>{setFocus(e.target.value);toast('Focus: '+FOCUS[S.focus].na
 document.getElementById('stylechk').onchange=e=>{S.styleMatch=e.target.checked;if(S.styleMatch&&STY.cur)applyStyle(STY.cur,true)};
 document.getElementById('bgchk').onchange=e=>{BG.user=e.target.checked;if(BG.user){photoInit('nasa');if(!BG.cur)bgNext();if(!bgAllowed())toast('Photo backdrops show behind scenes with dark space, for example the 4D, sacred-geometry and galaxy scenes.')}};
 document.getElementById('film').onchange=e=>{S.film=e.target.checked};
+{const sel={look:['lookSel',LOOKS],lens:['lensSel',LENSES],bars:['barsSel',{off:{name:'Off'},music:{name:'With the music'},always:{name:'Always'}}]};
+ for(const k in sel){const [id,tbl]=sel[k],el=document.getElementById(id);try{const v=localStorage.getItem('fibwave.'+k);if(v&&tbl[v]){CINE[k]=v;el.value=v}}catch(_){}
+   el.onchange=()=>{CINE[k]=el.value;try{localStorage.setItem('fibwave.'+k,el.value)}catch(_){}toast(el.closest('label').firstChild.textContent.trim()+': '+tbl[el.value].name)}}}
 {const ep=document.getElementById('eqPos'),ea=document.getElementById('eqAlpha');S.eqPos='off';S.eqAlpha=0.3;
  try{const a=localStorage.getItem('fibwave.eqPos'),b=localStorage.getItem('fibwave.eqAlpha');if(a&&[...ep.options].some(o=>o.value===a)){S.eqPos=a;ep.value=a}if(b&&[...ea.options].some(o=>o.value===b)){S.eqAlpha=+b;ea.value=b}}catch(_){}
  ep.onchange=()=>{S.eqPos=ep.value;try{localStorage.setItem('fibwave.eqPos',S.eqPos)}catch(_){}toast(S.eqPos==='off'?'EQ overlay off':'EQ overlay: '+ep.options[ep.selectedIndex].text+' · change "EQ strength" to make it more or less see-through')};
@@ -8380,13 +8474,13 @@ function popAttach(w,pip){
   const css=d.createElement('style');css.textContent='html,body{margin:0;background:#000;overflow:hidden;cursor:default}body.idle{cursor:none}#popHint{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:9;font:14px system-ui,sans-serif;color:#dfe7ff;background:rgba(10,14,30,.78);border:1px solid rgba(160,180,255,.3);padding:10px 16px;border-radius:12px;transition:opacity .6s;pointer-events:none}#popHint.off{opacity:0}';d.head.appendChild(css);
   POP.ph=document.createComment('stage');STAGE[0].before(POP.ph);
   for(const el of STAGE)d.body.appendChild(d.adoptNode(el));
-  const hint=d.createElement('div');hint.id='popHint';hint.textContent=pip?'Picture in picture: no Chrome bars · drag it to the TV · double-click to make it as large as Chrome allows · close it to bring the visuals back':'Click for full screen · you can drag this window to the TV first · Esc leaves full screen · close this window to bring the visuals back';d.body.appendChild(hint);
+  const hint=d.createElement('div');hint.id='popHint';hint.textContent=pip?'Picture in picture: no Chrome bars · drag it to the TV · double-click for full screen · close it to bring the visuals back':'Click for full screen · you can drag this window to the TV first · Esc leaves full screen · close this window to bring the visuals back';d.body.appendChild(hint);
   POP.pip=pip;
   POP.w=w;
   {let rt2=0;w.addEventListener('resize',()=>{clearTimeout(rt2);rt2=setTimeout(()=>{if(SCR.sel==='auto'){const was=SCR.prof;scrApply();if(SCR.prof!==was)toast('Screen: '+SCREENS[SCR.prof].name+' · visuals tuned for it')}},700)})}   // the window moved to another screen
   let idle=0;const wake=()=>{d.body.classList.remove('idle');hint.classList.toggle('off',!!d.fullscreenElement);clearTimeout(idle);idle=setTimeout(()=>{d.body.classList.add('idle');hint.classList.add('off')},4000)};
   const fs=()=>{if(!d.fullscreenElement)d.documentElement.requestFullscreen(SCR.tv?{navigationUI:'hide',screen:SCR.tv}:{navigationUI:'hide'}).catch(()=>d.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{}))};
-  if(pip)w.addEventListener('dblclick',()=>{try{w.resizeTo(w.screen.availWidth,w.screen.availHeight)}catch(_){}});else w.addEventListener('click',fs);w.addEventListener('mousemove',wake);d.addEventListener('fullscreenchange',wake);
+  if(pip)w.addEventListener('dblclick',e=>{e.preventDefault();pipToFull(w)});else w.addEventListener('click',fs);w.addEventListener('mousemove',wake);d.addEventListener('fullscreenchange',wake);
   const fwd=e=>{try{dispatchEvent(new window[e.constructor.name](e.type,e))}catch(_){}};   // the control keys and sky drag still work in the pop-out
   ['pointerdown','pointermove','pointerup'].forEach(t=>w.addEventListener(t,fwd));w.addEventListener('wheel',fwd,{passive:true});
   w.addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='f'){if(d.fullscreenElement)d.exitFullscreen();else fs();return}if(k==='escape'||k==='h'||k==='t')return;if(k===' '||k.startsWith('arrow'))e.preventDefault();fwd(e)});
@@ -8395,7 +8489,18 @@ function popAttach(w,pip){
   document.getElementById('popNote').hidden=false;document.getElementById('bPop').textContent='Bring back';
   if(document.fullscreenElement)document.exitFullscreen();
   resize();schedFrame();wake();
-  toast(pip?'Visuals are in the picture-in-picture window. Drag it to the TV, then double-click it to make it larger.':'Visuals are in the pop-out window. Click it for full screen.');
+  toast(pip?'Visuals are in the picture-in-picture window. Drag it to the TV, then double-click it for full screen.':'Visuals are in the pop-out window. Click it for full screen.');
+}
+// Chrome never lets a picture-in-picture window go full screen itself. A double-click in it may make the main window
+// full screen, so the visuals go back to the main window, full screen on the screen where the PiP window was.
+function pipToFull(w){
+  let scr=null;
+  try{const sd=SCR.details;if(sd){const cx=w.screenX+w.outerWidth/2,cy=w.screenY+w.outerHeight/2;
+    scr=sd.screens.find(x=>cx>=x.left&&cx<x.left+x.width&&cy>=x.top&&cy<x.top+x.height)||null}}catch(_){}
+  const opts={navigationUI:'hide'};if(scr)opts.screen=scr;
+  let p;try{p=document.documentElement.requestFullscreen(opts)}catch(e){p=Promise.reject(e)}   // call it now, while the double-click still counts as a user action
+  popIn();window.focus();
+  p.catch(()=>document.documentElement.requestFullscreen({navigationUI:'hide'})).catch(()=>toast('Chrome did not allow full screen. Press F or click Full screen.'));
 }
 async function pipOut(){
   if(!('documentPictureInPicture' in window)){toast('Picture in picture needs Chrome 116 or newer on a computer. Use Pop out instead.');return}
@@ -8505,6 +8610,7 @@ addEventListener('keydown',e=>{
   else if(k==='u'){const ks=Object.keys(FOCUS);setFocus(ks[(ks.indexOf(S.focus)+1)%ks.length]);toast('Focus: '+FOCUS[S.focus].name)}
   else if(k==='j'){FX.lastJolt=performance.now();transitionHit(1.2)}
   else if(k==='g'){S.film=!S.film;document.getElementById('film').checked=S.film;toast(S.film?'Film look on':'Film look off')}
+  else if(k==='z'){const ks=Object.keys(LOOKS),el=document.getElementById('lookSel');el.value=ks[(ks.indexOf(CINE.look)+1)%ks.length];el.onchange()}
   else if(k==='o'){S.random=!S.random;document.getElementById('order').value=S.random?'rnd':'seq';if(S.random)preloadExtras();toast(S.random?'Scene order: random':'Scene order: in order')}
   else if(k===' '){e.preventDefault();if(S.random)goRandom(Math.random()<0.4);else setScene(nextScene())}
   else if(k==='p'){S.palRandom=false;S.pal=(S.pal+1)%PALS.length;palSel.value=S.pal;toast('Palette: '+PALS[S.pal].name)}
