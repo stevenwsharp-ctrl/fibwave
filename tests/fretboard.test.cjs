@@ -19,6 +19,6 @@ ctx.GU.keyLock={root:0,minor:false};run('fretPopFrame(true)');assert.equal(run('
 run('FRETPOP.scale="majp";fretPopFrame(true)');assert.equal(run('FRETPOP.cells[1].dot.classList.contains("scale")'),false);
 ctx.live=true;ctx.A.vol=.6;ctx.A.tonal=.8;ctx.A.chroma[0]=1;ctx.A.chroma[4]=.8;ctx.GU.chord=0;run('fretPopFrame(true)');assert.equal(run('FRETPOP.cells[0].dot.classList.contains("chord")'),true);assert.equal(run('FRETPOP.cells[0].dot.classList.contains("heard")'),true);
 ctx.GU.mic={on:true,stab:2,rms:.05,midi:64};run('fretPopFrame(true)');assert.equal(run('FRETPOP.cells[0].dot.classList.contains("guitar")'),true);assert.equal(run('FRETPOP.cells[12].dot.classList.contains("guitar")'),false);
-run('FRETPOP.frets=22;fretPopBuild()');assert.equal(run('FRETPOP.cells.length'),138);
+for(const frets of [1,3,5,7,12,18,22,24]){run('FRETPOP.frets='+frets+';fretPopBuild()');assert.equal(run('FRETPOP.cells.length'),6*(frets+1));assert.equal(run('FRETPOP.cells[0].f'),0);assert.equal(run('FRETPOP.cells[FRETPOP.cells.length-1].f'),frets);assert.equal(run('FRETPOP.cells[FRETPOP.cells.length-1].midi'),40+frets)}
 run('fretPopClose()');assert.equal(visual.closed,false);assert.equal(run('FRETPOP.w'),null);
-console.log('PASS: six strings, 24/22 frets, pitch mapping, key and scale, chord/played/mic highlights and separate window lifecycle');
+console.log('PASS: six strings, 1–24 fret ranges, pitch mapping, key and scale, chord/played/mic highlights and separate window lifecycle');
