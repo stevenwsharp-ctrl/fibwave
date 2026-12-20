@@ -1,0 +1,41 @@
+name: Fibwave Studio checks
+on:
+  pull_request:
+    paths: ['index.html', 'fibwave.html', 'studio_server.py', 'tests/**', '.github/workflows/studio.yml']
+  push:
+    branches: [main, creative-studio-ai]
+    paths: ['index.html', 'fibwave.html', 'studio_server.py', 'tests/**', '.github/workflows/studio.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - run: node tests/studio.local.cjs
+      - run: npm install --no-save --no-package-lock playwright@1.52.0
+      - run: npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: |
+          python studio_server.py > /tmp/fibwave-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" || true' EXIT
+          for attempt in {1..20}; do
+            curl -fsS http://127.0.0.1:8765/api/studio/status && break
+            sleep 1
+          done
+          node tests/studio.browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-preview
+          path: /tmp/fibwave-studio-*.png
+          if-no-files-found: ignore
