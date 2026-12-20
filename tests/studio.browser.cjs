@@ -5,7 +5,7 @@ const path=require('node:path');
 (async()=>{
  const browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
  const page=await browser.newPage({viewport:{width:1280,height:820}});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log(m.type(),m.text().slice(0,300))});
+ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log(m.type(),m.text().slice(0,300))});
  await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:8765')?route.continue():route.abort());
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
  await page.locator('#srcStudio').click();
@@ -19,8 +19,11 @@ const path=require('node:path');
  assert.equal(await page.locator('#stylechk').isChecked(),false);
  // Open deck, then import a real repository image as a decoding and rendering fixture.
  await page.mouse.move(640,760);await page.locator('#bStudio').click({force:true});
- await page.locator('#studioFile').setInputFiles(path.join(__dirname,'../shots/n_ski_55.png'));
+ await page.locator('#studioCapture').click();
  await page.waitForFunction(()=>!document.getElementById('studioPlay').disabled);
+ assert.match(await page.locator('#studioImageInfo').innerText(),/capture/);
+ await page.locator('#studioFile').setInputFiles(path.join(__dirname,'../shots/n_ski_55.png'));
+ await page.waitForFunction(()=>document.getElementById('studioImageInfo').textContent.includes('n_ski_55.png'));
  assert.match(await page.locator('#studioImageInfo').innerText(),/n_ski_55.png/);
  await page.locator('#studioPlay').click();
  assert.equal(await page.locator('#scene option:checked').innerText().then(s=>s.trim()),'Cinematic Canvas');
@@ -39,8 +42,8 @@ const path=require('node:path');
  await page.screenshot({path:'/tmp/fibwave-canvas.png'});
  // Responsive checks.
  await page.setViewportSize({width:390,height:844});
- await page.mouse.move(100,700);
- await page.locator('#bStudio').click({force:true});
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('#srcStudio').click();
  assert(await page.locator('#studio').evaluate(e=>e.scrollWidth<=e.clientWidth+2));
  await page.screenshot({path:'/tmp/fibwave-studio-mobile.png'});
  assert.deepEqual(errors,[]);

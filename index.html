@@ -254,6 +254,9 @@ body:not(.locked) #showUi{display:none}
 #toast.on{opacity:1}
 @media (max-width:700px) and (hover:none){#hud{max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch}}
 @media (prefers-reduced-motion:reduce){#hud,#toast{transition:none}}
+/* Keep the source picker accessible on short desktop and mobile viewports. */
+#start{grid-template-rows:minmax(0,1fr)}
+#start>.card{max-height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 /* Creative Studio: an accessible modal above the existing stage. */
 #studio{color:var(--fg);background:linear-gradient(145deg,#121722,#080b10 62%);border:1px solid rgba(242,184,75,.32);border-radius:18px;box-shadow:0 24px 100px #000b;width:min(1060px,calc(100% - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:0;overflow:auto;font:14px var(--body)}
 #studio::backdrop{background:rgba(0,0,0,.7);backdrop-filter:blur(6px)}
@@ -325,6 +328,7 @@ body:not(.locked) #showUi{display:none}
       <button class="btn" id="findScreens" type="button">Find my screens</button><span class="hint" id="screenHint"></span></div>
     <div class="sources">
       <button class="src primary" id="srcTab"><b>Share a tab — YouTube or Spotify</b><span>Play music in a different Chrome tab. In the share window, select that tab and turn on “Share tab audio”.</span></button>
+      <button class="src primary" id="srcStudio"><b>Creative Studio</b><span>Direct a visual look or turn your own artwork into a cinematic, music-reactive scene.</span></button>
       <button class="src" id="srcMic"><b>Microphone or BlackHole</b><span>Room sound, or select BlackHole below to take the sound of Spotify or any app straight in. No sharing bar at all.</span></button>
       <button class="src" id="srcFile"><b>Audio files</b><span>Play MP3, WAV, FLAC or M4A files from your computer.</span></button>
       <button class="src" id="srcDemo"><b>Demo beat</b><span>A built-in 118 BPM loop to test the visuals.</span></button>
@@ -334,7 +338,6 @@ body:not(.locked) #showUi{display:none}
         <span class="hint" id="bhHint"></span>
         <span class="hint">Mac tip: install the free <a href="https://existential.audio/blackhole/" target="_blank" rel="noopener">BlackHole</a> driver to send the sound of Spotify (also offline downloads), Apple Music or any app straight into Fibwave, with no room noise.</span>
       </div>
-      <button class="src primary" id="srcStudio"><b>Creative Studio</b><span>Direct a visual look or turn your own artwork into a cinematic, music-reactive scene.</span></button>
       <button class="src primary" id="srcOffline"><b>Save an offline copy</b><span>For camping or travel. While you have internet, this downloads one file (about 5–10 MB) with MilkDrop, the video synth, the full star catalog and the fonts inside. That file works with no internet.</span></button>
     </div>
     <input type="file" id="fileIn" accept="audio/*" multiple hidden>
