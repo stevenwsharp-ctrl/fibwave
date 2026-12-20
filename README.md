@@ -317,3 +317,40 @@ These outside libraries and data load from public CDNs or sites:
 - **Bible verses:** King James Version (public domain).
 
 All the other visuals are drawn by Fibwave's own code, live, from the music.
+
+## Creative Studio
+
+Open **Studio** in the bottom deck, or **Creative Studio** on the start card. It works with the demo beat, microphone, tab audio, audio files, or no sound.
+
+- **Suggest a look** is a local rule-based director. It combines your text (or an Alpine, Cosmic, Sacred or Electric preset) with measured tempo, key, brightness, energy and estimated musical style. Preview the scene, palette and reaction settings, then **Apply look**. No music or prompt leaves your browser.
+- **Cinematic Canvas** makes a photograph or artwork move: import a PNG, JPEG, WebP, GIF (still frame) or AVIF; alternatively, **Capture scene** turns the current rendered Fibwave visual into a new still. Depth, motion, atmosphere and framing are adjustable. It uses a mipmapped GPU texture, gentle music-reactive parallax, color grading, and the existing film/bloom pipeline. Depth is an artistic luminance/composition estimate, not a reconstructed 3D model. On systems without WebGL2 it uses a simpler Canvas 2D animation. The output is limited to the device's current render resolution; source images above 4096 pixels on either edge are downsampled for the GPU when necessary. **Save image** downloads the original imported/generated image or the captured frame.
+- **Apply look** and **Play image** switch off automatic style matching, auto scene changes and aggressive hit effects so your composition stays stable. Re-enable Match style, Auto and Hit FX in the usual controls if desired. Cinematic Canvas honors Gentle flashes and the system's reduced-motion setting.
+
+### Optional OpenAI studio (local, billed separately)
+
+The public GitHub Pages site requires no server or account. To enable actual model calls, clone/download this repository and run the optional Python 3.10+ companion. The API key never appears in the HTML, browser storage or repository. It is read from your local process environment.
+
+On macOS or Linux, in the repository folder:
+
+```sh
+# Set your OpenAI API key for this shell without echoing it
+read -rs OPENAI_API_KEY
+export OPENAI_API_KEY
+python3 studio_server.py
+```
+
+If you use a shell that doesn't support `read -rs`, set the environment variable using your normal secure method. Open **http://127.0.0.1:8765/** in your browser. Without a key, the same page still runs the local tools. API access and billing are independent of a ChatGPT subscription.
+
+| Feature | Default model / settings |
+|---|---|
+| **AI direct** | GPT-6.3 Astra, Responses API, medium reasoning, strict JSON recipe |
+| **AI analyze** | GPT-6.3 Astra with a resized image (max 1536px edge) and measured audio features; proposes a visual recipe and focal point |
+| **Generate image** | GPT-Image-2.6 Sunburst, PNG, HD 1536×864 or 2K 2048×1152; optional experimental 4K 3840×2160; high/xhigh/max quality |
+
+Paid model calls happen only when you press one of the AI buttons. Only those requests send your prompt, numerical audio features and (for **AI analyze**) the imported image preview to OpenAI. Raw audio is never sent. Generation uses the original prompt plus the suggested art direction if you've prepared a recipe; edit the prompt or suggest another look before generating. Large/high-quality requests can take time, cost more, and may be rejected depending on model access or account limits. The companion listens only on the loopback interface, rejects cross-origin requests, validates the response, and permits one billable request at a time. Do not expose it to the public internet.
+
+You can override model IDs and reasoning effort with `FIBWAVE_DIRECTOR_MODEL`, `FIBWAVE_IMAGE_MODEL`, and `FIBWAVE_REASONING_EFFORT` (e.g. `high`); use models that support the same API parameters. Set them before starting the server.
+
+Official API references: [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra), [GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst), [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [image generation](https://developers.openai.com/api/docs/guides/image-generation).
+
+**Development tests:** `python3 -m unittest discover -s tests -p 'test_*.py'` mocks OpenAI and tests input/output and loopback security. `node tests/studio.local.cjs` checks frontend recipe limits, choice logic, and JavaScript syntax. On a Linux system with Mesa EGL/GLES, `python3 tests/studio_shader.py` verifies shader compilation. For a browser smoke test, start the local server, install Playwright and its Chromium browser, then run `node tests/studio.browser.cjs` (set `CHROMIUM_PATH` to use an existing executable).
