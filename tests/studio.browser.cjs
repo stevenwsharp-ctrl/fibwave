@@ -8,6 +8,8 @@ const path=require('node:path');
  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('PAGE ERROR',e.message)});page.on('console',m=>{if(m.type()==='warning'||m.type()==='error')console.log(m.type(),m.text().slice(0,300))});
  await page.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:8765')?route.continue():route.abort());
  await page.goto('http://127.0.0.1:8765/',{waitUntil:'domcontentloaded'});
+ // CI uses software WebGL; keep the stage small without changing the viewport/layout.
+ await page.evaluate(()=>{QUALITY=360000;resize()});
  await page.locator('#srcStudio').click();
  assert(await page.locator('#studio').evaluate(e=>e.open));
  await page.locator('[data-prompt]').first().click();
@@ -27,7 +29,7 @@ const path=require('node:path');
  assert.match(await page.locator('#studioImageInfo').innerText(),/n_ski_55.png/);
  await page.locator('#studioPlay').click();
  assert.equal(await page.locator('#scene option:checked').innerText().then(s=>s.trim()),'Cinematic Canvas');
- await page.waitForTimeout(1500);
+ await page.waitForFunction(()=>!GLOK||!!ART.tex||ART.failed,null,{timeout:60000});
  const result=await page.evaluate(()=>({gl:GLOK,failed:ART.failed,tex:!!ART.tex,dimensions:[ART.image.naturalWidth,ART.image.naturalHeight],frame:!!window.fibwave}));
  console.log('render',result);
  assert.equal(result.failed,false);assert(result.frame);if(result.gl)assert(result.tex);
