@@ -8268,27 +8268,39 @@ SCENES.push({name:"Cinematic Canvas",kind:"cinema",noAuto:true,noRandom:true,dwe
 
 
 /* ---------- loop ---------- */
-let last=performance.now(),hudTick=0,fps=60;
+let last=performance.now(),hudTick=0,fps=60,lastCoachUpdate=0;
 const bpmEl=document.getElementById('bpm'),lcdTxt=document.getElementById('lcdTxt'),lcdKey=document.getElementById('lcdKey'),lcdMood=document.getElementById('lcdMood');
 function frame(now){
   now=performance.now();
   const dt=Math.min(0.05,Math.max(0,(now-last)/1000));last=now;
   analyze(dt,now);
+  // Keep guitar analysis independent of transient canvas/WebGL resize errors.
+  try{guitarFrame(now,dt)}catch(e){}
+  try{coachFrame(now,dt);lastCoachUpdate=now}catch(e){}
+  try{fretPopFrame()}catch(e){}
   fxStep(dt);focusStep(dt);
   const speed=((live?0.7+A.energy*0.45+A.build*0.5+A.drop*0.8:1)+(S.hitfx?(A.warp||0)*2.5*S.react:0))*(S.timbre&&live?(0.55+0.45*TB.tempo)*(1.12-0.24*TB.flow):1);   // faster songs move faster; flowing music glides, choppy music snaps   // louder and building music moves faster
   st.dtReal=dt;st.dt=dt*speed;st.t+=st.dt;st.kdirS+=(st.kdir-st.kdirS)*Math.min(1,dt*1.4);   // direction changes ease in, never snapif(dt>0)fps=fps*0.95+(1/dt)*0.05;
   const gwOn=GW.on&&SCENES[S.scene].name==='Gateway'&&actx;if(gwOn)binauralStart();else if(GW.bin)binauralStop();
   render();if(ART.capture)studioCaptureFrame();if(GLOK)glAdapt(SCENES[S.scene],dt);
-  lightsFrame(now,dt);guitarFrame(now,dt);try{coachFrame(now,dt)}catch(e){}try{fretPopFrame()}catch(e){}
+  lightsFrame(now,dt);
   if(!hud.classList.contains('hide')){
     drawMini();
     if(++hudTick%10===0){lcdMood.textContent=live&&S.timbre?(moodWords().replace(/\s+/g,' ').trim()||'BALANCED')+(LT.on?' · LIGHTS':''):'';bpmEl.textContent=A.bpm?Math.round(A.bpm):'---';lcdTxt.textContent=srcLabel+' · '+SCENES[S.scene].name.toUpperCase()+(S.focus!=='all'?' · FOCUS '+FOCUS[S.focus].name.toUpperCase():'');
       lcdKey.textContent=live?(A.tonal>0.4?'KEY '+NOTE[A.keyRoot]+(A.keyMinor?' MIN':' MAJ'):'KEY ?')+' · '+A.section+(STY.cur?' · '+STYLES[STY.cur].name.split(' /')[0].toUpperCase()+'?':'')+' · '+Math.round(fps)+' FPS':'NO MUSIC YET · '+Math.round(fps)+' FPS'}
   }
   window.fibwave={bass:A.bass,mid:A.mid,treb:A.treb,vol:A.vol,pulse:A.pulse,bpm:A.bpm,hue:hueDisp,kick:A.kick,snare:A.snare,hat:A.hat,energy:A.energy,section:A.section,key:NOTE[A.keyRoot]+(A.keyMinor?'m':''),bands:[A.sub,A.low,A.lowmid,A.mids,A.himid,A.pres,A.brill]};
-  schedFrame();
 }
-let frameGen=0;function schedFrame(){const g=++frameGen;VW().requestAnimationFrame(t=>{if(g===frameGen)frame(t)})}   // one loop only, on the window that shows the visuals
+let frameGen=0,frameErrorAt=-Infinity;
+function schedFrame(){
+  const g=++frameGen;
+  VW().requestAnimationFrame(t=>{
+    if(g!==frameGen)return;
+    try{frame(t)}catch(e){
+      const now=performance.now();if(now-frameErrorAt>5000){frameErrorAt=now;console.warn('Visual frame will retry after a render error',e)}
+    }finally{if(g===frameGen)schedFrame()}
+  })
+}   // one loop only, on the window that shows the visuals; always retry after a transient render/resize error
 schedFrame();
 
 /* ---------- UI ---------- */
@@ -8920,7 +8932,7 @@ function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout
 
 
 /* Independent live guitar fretboard window. Never moves or replaces the visual stage. */
-const FRETPOP={w:null,last:0,cells:[],frets:24,scale:'auto',labels:'note',showAll:false,signature:''};
+const FRETPOP={w:null,last:0,cells:[],frets:24,scale:'auto',labels:'note',showAll:false,signature:'',timer:null,lastFallback:0};
 function fretPopButtons(open){
   for(const id of ['bFretPop','cFretPop']){
     const b=document.getElementById(id);
@@ -8945,8 +8957,16 @@ function fretPopState(){
 }
 function fretPopClose(w=FRETPOP.w){
   if(FRETPOP.w!==w)return;
-  FRETPOP.w=null;FRETPOP.cells=[];FRETPOP.signature='';fretPopButtons(false);
+  if(w&&FRETPOP.timer!==null)try{w.clearInterval(FRETPOP.timer)}catch(_){}
+  FRETPOP.w=null;FRETPOP.timer=null;FRETPOP.cells=[];FRETPOP.signature='';fretPopButtons(false);
   try{if(w&&!w.closed)w.close()}catch(_){}
+}
+// A consistent color for each pitch class; octave controls the shade.
+const FRET_HUES=[3,22,43,63,112,158,181,280,303,214,235,334];
+function fretPitchColor(midi){
+  const pc=pcOf(midi),oct=Math.floor(midi/12)-1;
+  const hue=FRET_HUES[pc],light=Math.max(58,Math.min(82,58+(oct-2)*6));
+  return {color:'hsl('+hue+' 78% '+light+'%)',ink:(hue>=200&&hue<=303&&light<65)?'#fff':'#10141b'};
 }
 function fretPopBuild(){
   const p=FRETPOP,d=p.w.document,board=d.getElementById('neck');
@@ -8964,7 +8984,9 @@ function fretPopBuild(){
       const midi=TUNE[s]+f,pc=pcOf(midi);
       const cell=make('div','cell'+(f===0?' open':'')+([3,5,7,9,12,15,17,19,21,24].includes(f)?' marker':'') ,'');
       cell.style.setProperty('--wire',(0.7+s*.35)+'px');
-      const dot=make('span','note','');cell.append(dot);board.append(cell);
+      const dot=make('span','note',''),pitch=fretPitchColor(midi);
+      dot.style.setProperty('--pitch',pitch.color);dot.style.setProperty('--pitch-ink',pitch.ink);
+      cell.append(dot);board.append(cell);
       p.cells.push({cell,dot,pc,midi,s,f});
     }
   }
@@ -8987,23 +9009,39 @@ function fretPopFrame(force=false){
     const deg=pcOf(o.pc-k.root),inScale=known&&iv.includes(deg),root=known&&deg===0,inChord=chordPcs.includes(o.pc),hit=heard.includes(o.pc),guitar=mic===o.midi;
     const cls=(root?' root':inChord?' chord':inScale?' scale':'')+(hit?' heard':'')+(guitar?' guitar':'');
     const visible=!!cls||p.showAll;
-    o.dot.className='note'+cls+(visible?' show':'');
+    o.dot.className='note'+cls+(visible?' show':'')+(!cls&&p.showAll?' muted':'');
     o.dot.textContent=visible?(p.labels==='degree'&&known?DEG_NAME[deg]:fmt(o.pc)):'';
     o.cell.title=STR[o.s]+' string · fret '+o.f+' · '+fmt(o.pc)+(Math.floor(o.midi/12)-1)+(root?' · key root':'')+(inChord?' · chord tone':'')+(inScale?' · scale note':'')+(hit?' · detected pitch class':'')+(guitar?' · guitar mic pitch':'');
   }
 }
+// The popup owns its update timer. A visible fretboard keeps listening even when the
+// visual window's requestAnimationFrame is paused by resizing, minimizing or occlusion.
+function fretPopTick(w,force=false){
+  const p=FRETPOP;if(p.w!==w||w.closed)return;
+  const now=performance.now();
+  if(now-lastCoachUpdate>150&&now-p.lastFallback>35){
+    const dt=Math.min(.05,Math.max(.001,(now-Math.max(lastCoachUpdate,p.lastFallback))/1000));
+    p.lastFallback=now;
+    try{
+      if(live){analyze(dt,now);chordStep(dt,now)}
+      if(GU.mic.on)micStep(dt,now);
+    }catch(e){}
+  }
+  fretPopFrame(force);
+}
 function fretPopOpen(){
-  const p=FRETPOP;if(p.w&&!p.w.closed){p.w.focus();return}
+  const p=FRETPOP;if(p.w&&!p.w.closed){p.w.focus();fretPopTick(p.w,true);return}
   const w=window.open('','fibwave_fretboard','popup=yes,width='+Math.min(1450,screen.availWidth)+',height='+Math.min(590,screen.availHeight));
   if(!w){toast('Allow pop-ups for Fibwave, then click Fretboard again.');return}
-  p.w=w;p.last=0;
+  p.w=w;p.last=0;p.lastFallback=0;
   const d=w.document;d.open();d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fibwave · Live Fretboard</title><style>'+
-  ':root{color-scheme:dark;font-family:system-ui,sans-serif;color:#e8eef2;background:#0a0d12}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:clamp(12px,2vw,28px);display:flex;flex-direction:column;gap:16px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(20px,3vw,29px);margin:0;letter-spacing:-.03em}button,select{font:inherit;color:#e8eef2;background:#1b242e;border:1px solid #435464;border-radius:8px;padding:8px 10px;cursor:pointer}button:hover,select:hover{border-color:#8fd7ff}button:focus-visible,select:focus-visible{outline:2px solid #8fd7ff;outline-offset:2px}.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}.controls label{display:flex;align-items:center;gap:6px}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.stat{border:1px solid #303b48;border-radius:12px;background:#151b23;padding:10px 13px;min-width:0}.stat small{display:block;font-size:11px;color:#a1adba;text-transform:uppercase;letter-spacing:.09em;margin-bottom:5px}.stat strong{font-size:clamp(16px,2vw,25px);font-weight:650;overflow-wrap:anywhere}.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:#b9c4cd}.legend span{display:inline-flex;align-items:center;gap:7px}.swatch{width:13px;height:13px;border-radius:50%;display:inline-block}.rootSw{background:#f2b84b}.chordSw{background:#8fd7ff}.scaleSw{background:#86ffb4}.heardSw{border:3px solid #f38cf4}.guitarSw{outline:2px solid white;outline-offset:2px;background:#2b455d}.scroll{overflow:auto;padding:8px 2px 13px;flex:1;display:flex;align-items:center}.neck{min-width:calc(42px + var(--frets)*32px);width:100%;display:grid;grid-template-columns:42px repeat(var(--frets),minmax(32px,1fr));grid-template-rows:28px repeat(6,minmax(48px,1fr));min-height:316px;max-height:540px;align-self:stretch}.number,.corner,.string{display:grid;place-items:center;font:600 12px ui-monospace,monospace;color:#a9b5c2}.number.mark{color:#f2b84b}.corner{font-size:10px}.string{font-size:16px;color:#e8eef2;background:#141b22;border-bottom:1px solid #27333d}.cell{position:relative;display:grid;place-items:center;min-width:0;background:linear-gradient(115deg,#30251e,#211b18);border-right:1px solid #8a8077;border-bottom:1px solid #433a32}.cell.open{background:#151b22;border-right:4px solid #e7dfca}.cell.marker{background:linear-gradient(115deg,#393027,#2b2420)}.cell:before{content:"";position:absolute;left:0;right:0;height:var(--wire);background:#bcb5a7;opacity:.58}.note{z-index:1;position:relative;width:clamp(23px,var(--note-vw,2.2vw),38px);height:clamp(23px,var(--note-vw,2.2vw),38px);border-radius:50%;display:grid;place-items:center;font:700 clamp(10px,var(--label-vw,1vw),17px) ui-monospace,monospace;color:#e9e7e2;background:#51483f;visibility:hidden;transition:background-color .08s}.note.show{visibility:visible}.note.scale{background:#367e58;color:#fff}.note.chord{background:#8fd7ff;color:#0e2334}.note.root{background:#f2b84b;color:#241707}.note.heard{box-shadow:0 0 0 2px #f38cf4,0 0 10px #f38cf4;color:#fff}.note.root.heard,.note.chord.heard{color:#14202b}.note.guitar{outline:2px solid white;outline-offset:4px}.note.heard:not(.scale):not(.chord):not(.root){background:#793b80}.note.guitar:not(.scale):not(.chord):not(.root):not(.heard){background:#2b455d}.footer{font-size:12px;line-height:1.5;color:#a1adba}.footer p{margin:4px 0}'+
+  ':root{color-scheme:dark;font-family:system-ui,sans-serif;color:#e8eef2;background:#0a0d12}*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:clamp(12px,2vw,28px);display:flex;flex-direction:column;gap:16px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(20px,3vw,29px);margin:0;letter-spacing:-.03em}button,select{font:inherit;color:#e8eef2;background:#1b242e;border:1px solid #435464;border-radius:8px;padding:8px 10px;cursor:pointer}button:hover,select:hover{border-color:#8fd7ff}button:focus-visible,select:focus-visible{outline:2px solid #8fd7ff;outline-offset:2px}.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:13px}.controls label{display:flex;align-items:center;gap:6px}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.stat{border:1px solid #303b48;border-radius:12px;background:#151b23;padding:10px 13px;min-width:0}.stat small{display:block;font-size:11px;color:#a1adba;text-transform:uppercase;letter-spacing:.09em;margin-bottom:5px}.stat strong{font-size:clamp(16px,2vw,25px);font-weight:650;overflow-wrap:anywhere}.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;color:#b9c4cd}.legend span{display:inline-flex;align-items:center;gap:7px}.swatch{width:13px;height:13px;border-radius:50%;display:inline-block}.rootSw{border:3px solid #f2b84b}.chordSw{border:2px solid #8fd7ff}.scaleSw{background:#7abbdb}.heardSw{border:3px solid #f38cf4}.guitarSw{outline:2px solid white;outline-offset:2px;background:#2b455d}.scroll{overflow:auto;padding:8px 2px 13px;flex:1;display:flex;align-items:center}.neck{min-width:calc(42px + var(--frets)*32px);width:100%;display:grid;grid-template-columns:42px repeat(var(--frets),minmax(32px,1fr));grid-template-rows:28px repeat(6,minmax(48px,1fr));min-height:316px;max-height:540px;align-self:stretch}.number,.corner,.string{display:grid;place-items:center;font:600 12px ui-monospace,monospace;color:#a9b5c2}.number.mark{color:#f2b84b}.corner{font-size:10px}.string{font-size:16px;color:#e8eef2;background:#141b22;border-bottom:1px solid #27333d}.cell{position:relative;display:grid;place-items:center;min-width:0;background:linear-gradient(115deg,#30251e,#211b18);border-right:1px solid #8a8077;border-bottom:1px solid #433a32}.cell.open{background:#151b22;border-right:4px solid #e7dfca}.cell.marker{background:linear-gradient(115deg,#393027,#2b2420)}.cell:before{content:"";position:absolute;left:0;right:0;height:var(--wire);background:#bcb5a7;opacity:.58}.note{z-index:1;position:relative;width:clamp(23px,var(--note-vw,2.2vw),38px);height:clamp(23px,var(--note-vw,2.2vw),38px);border-radius:50%;display:grid;place-items:center;font:700 clamp(10px,var(--label-vw,1vw),17px) ui-monospace,monospace;color:var(--pitch-ink,#10141b);background:var(--pitch,#51483f);visibility:hidden;border:2px solid transparent;transition:box-shadow .08s}.note.show{visibility:visible}.note.muted{opacity:.36}.note.chord{border-color:#8fd7ff}.note.root{border:3px solid #f2b84b}.note.heard{box-shadow:0 0 0 2px #f38cf4,0 0 11px #f38cf4}.note.guitar{outline:2px solid white;outline-offset:4px}.pitch-legend{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}.pitch-legend span{display:inline-grid;place-items:center;min-width:26px;padding:3px 5px;border-radius:5px;font:700 11px ui-monospace,monospace}.footer{font-size:12px;line-height:1.5;color:#a1adba}.footer p{margin:4px 0}'+
   '</style></head><body><header><h1>Live Fretboard</h1><div class="controls"><label>Frets <select id="frets"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option><option>18</option><option>19</option><option>20</option><option>21</option><option>22</option><option>23</option><option selected>24</option></select></label><label>Scale <select id="scale"><option value="auto">Auto · full key scale</option><option value="minp">Minor pentatonic</option><option value="majp">Major pentatonic</option><option value="major">Major</option><option value="minor">Natural minor</option><option value="blues">Blues</option><option value="dorian">Dorian</option><option value="mixo">Mixolydian</option></select></label><label>Labels <select id="labels"><option value="note">Notes</option><option value="degree">Degrees</option></select></label><label><input type="checkbox" id="all"> All notes</label><button id="full" type="button">Full screen</button></div></header>'+
   '<section class="summary" aria-label="Current music"><div class="stat"><small>Key</small><strong id="key">—</strong></div><div class="stat"><small>Current chord</small><strong id="chord">—</strong></div><div class="stat"><small>Detected in song</small><strong id="heard">—</strong></div><div class="stat"><small>Your guitar (mic)</small><strong id="guitar">—</strong></div></section>'+
-  '<div class="legend"><span><i class="swatch rootSw"></i>Key root</span><span><i class="swatch chordSw"></i>Chord tone</span><span><i class="swatch scaleSw"></i>Scale note</span><span><i class="swatch heardSw"></i>Detected in song</span><span><i class="swatch guitarSw"></i>Your mic pitch</span></div>'+
+  '<div class="legend"><span><i class="swatch rootSw"></i>Key root ring</span><span><i class="swatch chordSw"></i>Chord tone ring</span><span><i class="swatch scaleSw"></i>Note color · scale</span><span><i class="swatch heardSw"></i>Detected in song</span><span><i class="swatch guitarSw"></i>Your mic pitch</span></div><div id="pitchLegend" class="pitch-legend" aria-label="Pitch colors"></div>'+
   '<div class="scroll"><div id="neck" class="neck" role="group" aria-label="Standard tuning, high e to low E, open strings and all frets"></div></div><footer class="footer"><p id="status"></p><p>Song notes are detected pitch classes across the mix, not exact guitar fingerings. A mic pitch highlights every position with that same pitch. Chord and scale notes are suggestions, not guarantees.</p></footer></body></html>');d.close();
   const by=id=>d.getElementById(id);
+  for(let pc=0;pc<12;pc++){const chip=d.createElement('span'),pitch=fretPitchColor(60+pc);chip.textContent=NOTE[pc];chip.style.background=pitch.color;chip.style.color=pitch.ink;chip.title='Pitch color; higher octaves use lighter shades';by('pitchLegend').append(chip)}
   by('frets').value=String(p.frets);by('scale').value=p.scale;by('labels').value=p.labels;by('all').checked=p.showAll;
   by('frets').onchange=()=>{p.frets=+by('frets').value;fretPopBuild()};
   by('scale').onchange=()=>{p.scale=by('scale').value;fretPopFrame(true)};
@@ -9011,7 +9049,12 @@ function fretPopOpen(){
   by('all').onchange=()=>{p.showAll=by('all').checked;fretPopFrame(true)};
   by('full').onclick=()=>{if(d.fullscreenElement)d.exitFullscreen();else if(d.documentElement.requestFullscreen)d.documentElement.requestFullscreen().catch(()=>{})};
   w.addEventListener('pagehide',()=>fretPopClose(w),{once:true});
-  fretPopButtons(true);fretPopBuild();w.focus();
+  fretPopButtons(true);fretPopBuild();
+  p.timer=w.setInterval(()=>fretPopTick(w),45);
+  w.addEventListener('resize',()=>fretPopTick(w));
+  w.addEventListener('focus',()=>fretPopTick(w,true));
+  d.addEventListener('visibilitychange',()=>{if(!d.hidden)fretPopTick(w,true)});
+  w.focus();
 }
 for(const id of ['bFretPop','cFretPop'])document.getElementById(id).onclick=fretPopOpen;
 setInterval(()=>{if(FRETPOP.w&&FRETPOP.w.closed)fretPopClose(FRETPOP.w)},700);
