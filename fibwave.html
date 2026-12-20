@@ -5439,11 +5439,15 @@ const EARTH_SCENES=[
    image processing Alyssa Pagan (STScI). Positions/depths are a procedural model,
    not an astrometric reconstruction. World units are illustrative light-years. */
 const TZ={pos:[0,0,-14],vel:[0,0,0],yaw:0,pitch:0,keys:new Set(),cruise:false,
-  data:null,gpu:null,gpuFailed:false,count:0,lastInput:0};
+  data:null,gpu:null,gpuFailed:false,count:0,epoch:4,spectrum:0,drag:null,inspect:null,selected:0,solarScale:0,pickLabels:[]};
 const TZ_NAME='Terzan 5 · Star Cluster Flight';
-const TZ_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight','Space','Home']);
+const TZ_EPOCHS=['12.5 billion years ago','4.7 billion years ago','3.8 billion years ago','2.5 billion years ago','Present day'];
+const TZ_SPECTRA=['Composite','Visible light (model)','Near infrared (model)'];
+const TZ_KEYS=new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyI','KeyK','KeyV','KeyZ','KeyN','KeyB','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','ShiftLeft','ShiftRight','Space','Home','PageUp','PageDown','End']);
 function tzActive(){return SCENES[S.scene]&&SCENES[S.scene].terzan===true}
-function tzReset(){TZ.pos=[0,0,-14];TZ.vel=[0,0,0];TZ.yaw=0;TZ.pitch=0;TZ.cruise=false;TZ.keys.clear()}
+function tzKind(){return SCENES[S.scene]&&SCENES[S.scene].flight||'cluster'}
+function tzReset(){TZ.pos=[0,0,-14];TZ.vel=[0,0,0];TZ.yaw=0;TZ.pitch=0;TZ.cruise=false;TZ.drag=null;TZ.inspect=null;TZ.selected=0;TZ.keys.clear();if(tzKind()==='solar'){TZ.pos=TZ.solarScale?[0,7,-22]:[0,18,-38];TZ.pitch=TZ.solarScale?-.26:-.40}}
+function tzLimit(){const r=Math.hypot(...TZ.pos);if(r>60){for(let i=0;i<3;i++)TZ.pos[i]*=60/r;TZ.vel=[0,0,0]}}
 function tzBasis(yaw,pitch){
   const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch);
   return {forward:[sy*cp,sp,cy*cp],right:[cy,0,-sy],up:[-sy*sp,cp,-cy*sp]};
@@ -5451,45 +5455,63 @@ function tzBasis(yaw,pitch){
 function tzStep(dt){
   dt=Math.max(0,Math.min(.075,dt||0));const k=TZ.keys,held=(s)=>k.has(s)?1:0;
   TZ.yaw+=(held('ArrowRight')-held('ArrowLeft'))*dt*1.2;
-  TZ.pitch=Math.max(-1.54,Math.min(1.54,TZ.pitch+(held('ArrowUp')-held('ArrowDown'))*dt*1.05));
+  TZ.pitch=Math.max(-1.54,Math.min(1.54,TZ.pitch+(held('KeyI')-held('KeyK'))*dt*1.05));
+  if(TZ.inspect){
+    const target=tzTargets()[TZ.selected];if(!target){TZ.inspect=null;return tzBasis(TZ.yaw,TZ.pitch)}
+    TZ.yaw+=(held('KeyD')-held('KeyA'))*dt*1.2;
+    TZ.pitch=Math.max(-1.54,Math.min(1.54,TZ.pitch+(held('KeyE')-held('KeyQ'))*dt));
+    const zoom=Math.max(held('KeyW'),held('ArrowUp'))-Math.max(held('KeyS'),held('ArrowDown'));
+    const fast=k.has('ShiftLeft')||k.has('ShiftRight');TZ.inspect.r=Math.max(target.min||.09,Math.min(90,TZ.inspect.r*Math.exp(-zoom*dt*(fast?2.4:.85))));
+    const b=tzBasis(TZ.yaw,TZ.pitch);TZ.pos=target.pos.map((x,i)=>x-b.forward[i]*TZ.inspect.r);return b;
+  }
   const b=tzBasis(TZ.yaw,TZ.pitch);
-  const forward=held('KeyW')-held('KeyS')+(TZ.cruise?.28:0),side=held('KeyD')-held('KeyA'),rise=held('KeyE')-held('KeyQ');
+  const forward=Math.max(held('KeyW'),held('ArrowUp'))-Math.max(held('KeyS'),held('ArrowDown'))+(TZ.cruise?.28:0),side=held('KeyD')-held('KeyA'),rise=held('KeyE')-held('KeyQ');
   const speed=(k.has('ShiftLeft')||k.has('ShiftRight'))?7:1.75;
   const len=Math.max(1,Math.hypot(forward,side,rise)),ease=1-Math.exp(-dt*7);
   for(let i=0;i<3;i++){
     const target=speed*(b.forward[i]*forward+b.right[i]*side+b.up[i]*rise)/len;
     TZ.vel[i]+=(target-TZ.vel[i])*ease;TZ.pos[i]+=TZ.vel[i]*dt;
   }
-  const r=Math.hypot(...TZ.pos);if(r>60){for(let i=0;i<3;i++)TZ.pos[i]*=60/r;TZ.vel=[0,0,0]}
-  return b;
+  tzLimit();return b;
 }
-function tzKeyCode(e){if(e.code)return e.code;if(e.key===' ')return 'Space';if(e.key==='Shift')return 'ShiftLeft';if(/^[wasdqe]$/i.test(e.key))return 'Key'+e.key.toUpperCase();return e.key}
+function tzKeyCode(e){if(e.code)return e.code;if(e.key===' ')return 'Space';if(e.key==='Shift')return 'ShiftLeft';if(/^[wasdqeikvznb]$/i.test(e.key))return 'Key'+e.key.toUpperCase();return e.key}
 function tzHandleKey(e,down){
   const code=tzKeyCode(e);
   if(!down){TZ.keys.delete(code);return}
   if(!tzActive()||!TZ_KEYS.has(code)||e.ctrlKey||e.metaKey||e.altKey)return;
   const tag=e.target&&e.target.tagName;
-  if(['INPUT','TEXTAREA','SELECT','BUTTON'].includes(tag)||e.target&&e.target.isContentEditable||document.getElementById('studio').open)return;
+  if(['INPUT','TEXTAREA','SELECT'].includes(tag)||e.target&&e.target.isContentEditable||document.getElementById('studio').open)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(code==='Home'){if(!e.repeat)tzReset();return}
-  if(code==='Space'){if(!e.repeat)TZ.cruise=!TZ.cruise;return}
+  if(code==='Space'){if(!e.repeat&&!TZ.inspect)TZ.cruise=!TZ.cruise;return}
+  if(code==='KeyZ'){if(!e.repeat){if(TZ.inspect){TZ.inspect=null;TZ.vel=[0,0,0]}else tzInspect(TZ.selected)}return}
+  if(code==='KeyN'||code==='KeyB'){if(!e.repeat){const t=tzTargets();if(t.length){TZ.selected=(TZ.selected+(code==='KeyN'?1:-1)+t.length)%t.length;tzInspect(TZ.selected)}}return}
+  if(code==='KeyV'){if(!e.repeat){if(tzKind()==='solar'){TZ.solarScale=1-TZ.solarScale;tzReset()}else TZ.spectrum=(TZ.spectrum+1)%TZ_SPECTRA.length}return}
+  if(code==='PageUp'||code==='PageDown'||code==='End'){if(!e.repeat){if(tzKind()==='cluster')TZ.epoch=code==='End'?4:Math.max(0,Math.min(4,TZ.epoch+(code==='PageUp'?-1:1)));else if(tzKind()==='solar'){TZ.solarScale=code==='PageUp'?1:0;tzReset()}}return}
   TZ.keys.add(code);
 }
 addEventListener('keydown',e=>tzHandleKey(e,true),true);
 addEventListener('keyup',e=>tzHandleKey(e,false),true);
 addEventListener('blur',()=>TZ.keys.clear());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)TZ.keys.clear()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){TZ.keys.clear();TZ.drag=null}});
+function tzStageTarget(e){const t=e.target;return t===window||t===document||t===document.body||t&&['gl','c','ov','bgLayer'].includes(t.id)}
+addEventListener('pointerdown',e=>{if(tzActive()&&tzStageTarget(e)&&e.button===0)TZ.drag=[e.clientX,e.clientY,e.clientX,e.clientY]});
+addEventListener('pointermove',e=>{if(!tzActive()||!TZ.drag)return;TZ.yaw+=(e.clientX-TZ.drag[0])*.004;TZ.pitch=Math.max(-1.54,Math.min(1.54,TZ.pitch-(e.clientY-TZ.drag[1])*.004));TZ.drag=[e.clientX,e.clientY,TZ.drag[2],TZ.drag[3]]});
+addEventListener('pointerup',e=>{if(!tzActive()||!TZ.drag||Math.hypot(e.clientX-TZ.drag[2],e.clientY-TZ.drag[3])>5)return;const vw=VW(),x=e.clientX*W/Math.max(1,vw.innerWidth),y=e.clientY*H/Math.max(1,vw.innerHeight);let best=null;for(const m of TZ.pickLabels){const d=Math.hypot(m.x-x,m.y-y);if(d<Math.max(28*DPR,m.r||0)&&(!best||d<best.d))best={i:m.i,d}}if(best)tzInspect(best.i)});
+for(const event of ['pointerup','pointercancel','blur'])addEventListener(event,()=>{TZ.drag=null});
+addEventListener('wheel',e=>{if(!tzActive()||!tzStageTarget(e))return;e.preventDefault();const b=tzBasis(TZ.yaw,TZ.pitch),dz=Math.max(-2.5,Math.min(2.5,-e.deltaY*(e.deltaMode===1?.20:e.deltaMode===2?1:.012)));if(TZ.inspect){const t=tzTargets()[TZ.selected];if(t)TZ.inspect.r=Math.max(t.min||.09,Math.min(90,TZ.inspect.r*Math.exp(-dz*.16)))}else{for(let i=0;i<3;i++)TZ.pos[i]+=b.forward[i]*dz;TZ.vel=[0,0,0];tzLimit()}},{passive:false});
 function tzRandom(seed){
   return ()=>{seed=(seed+0x6D2B79F5)|0;let t=seed;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296};
 }
 function tzBuild(){
   if(TZ.data)return TZ.data;
-  const rand=tzRandom(20260616),n=70000,arr=new Float32Array(n*8);
+  const rand=tzRandom(20260616),n=107000,arr=new Float32Array(n*9);
   const colors=[[1,.72,.43],[1,.90,.73],[.95,.97,1],[.55,.77,1],[.55,.91,.98],[1,.42,.24]];
   for(let i=0;i<n;i++){
-    let x,y,z,field=i>=54000;
+    let x,y,z,field=i>=81000;
+    const era=rand(),gen=field?-1:era<.52?0:era<.79?1:era<.92?2:3;
     if(!field){
-      const scale=rand()<.68?1.85:3.1;let r;
+      const scale=(rand()<.68?1.85:3.1)*(gen===0?1.12:gen===1?1:.84);let r;
       do{r=scale/Math.sqrt(Math.pow(Math.max(.000001,rand()),-2/3)-1)}while(r>10.5);
       const mu=rand()*2-1,az=rand()*Math.PI*2,rr=r*Math.sqrt(1-mu*mu);
       x=rr*Math.cos(az);y=rr*Math.sin(az)*.92;z=r*mu*1.08;
@@ -5499,8 +5521,8 @@ function tzBuild(){
     }
     const q=rand(),color=colors[q<.36?0:q<.61?1:q<.79?2:q<.90?3:q<.95?4:5];
     const mag=rand(),giant=mag>(field?.990:.997)?1:0,lum=giant?.90+rand()*.40:.10+Math.pow(mag,2.65)*.82;
-    const idx=i*8;arr[idx]=x;arr[idx+1]=y;arr[idx+2]=z;
-    arr[idx+3]=color[0];arr[idx+4]=color[1];arr[idx+5]=color[2];arr[idx+6]=lum*(field?.8:1);arr[idx+7]=giant;
+    const idx=i*9;arr[idx]=x;arr[idx+1]=y;arr[idx+2]=z;
+    arr[idx+3]=color[0];arr[idx+4]=color[1];arr[idx+5]=color[2];arr[idx+6]=lum*(field?.8:1);arr[idx+7]=giant;arr[idx+8]=gen;
   }
   TZ.data=arr;TZ.count=n;return arr;
 }
@@ -5509,20 +5531,24 @@ precision highp float;
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aColor;
 layout(location=2) in vec2 aLight;
+layout(location=3) in float aGen;
 uniform vec3 uCam,uRight,uUp,uForward;
 uniform vec2 uRes;
-uniform float uPixel,uMusic;
+uniform float uPixel,uMusic,uEpoch,uSpectrum;
 out vec3 vColor;
 out float vLight,vGiant;
 void main(){
  vec3 p=aPos-uCam;float z=dot(p,uForward),x=dot(p,uRight),y=dot(p,uUp);
- if(z<.045){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vLight=0.;return;}
+ if(z<.045||aGen>uEpoch){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;vLight=0.;return;}
  float f=2.70;gl_Position=vec4(x*f*uRes.y/uRes.x,y*f,0.,z);
  float apparent=clamp(sqrt(14./z),.35,5.);
  float lum=aLight.x,giant=aLight.y;
  float size=mix(1.8+lum*2.4,8.+lum*6.,giant)*uPixel*apparent;
  gl_PointSize=clamp(size,1.4,44.);
- vColor=aColor;vGiant=giant;
+ // Differing dust column lengths and colors in an illustrative multi-band observation.
+ float dust=clamp(.24+.21*sin(aPos.x*.55+aPos.y*.87)+.17*sin(aPos.y*1.3-aPos.z*.45),.0,.65)*min(z/14.,1.8);
+ float extinction=uSpectrum<.5?.60:uSpectrum<1.5?1.35:.18;
+ vColor=aColor*exp(-dust*extinction*vec3(.45,.85,1.4));vGiant=giant;
  vLight=clamp((.18+lum*.85)*pow(apparent,.42)*uMusic,0.,2.2)*smoothstep(.045,.16,z);
 }`;
 const TZ_FS=`#version 300 es
@@ -5542,7 +5568,7 @@ void main(){
 function tzInitGL(){
   const data=tzBuild(),P=glProg(TZ_VS,TZ_FS),vao=gl.createVertexArray(),vbo=gl.createBuffer();
   gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
-  for(const [loc,size,offset] of [[0,3,0],[1,3,12],[2,2,24]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,offset)}
+  for(const [loc,size,offset] of [[0,3,0],[1,3,12],[2,2,24],[3,1,32]]){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,36,offset)}
   gl.bindVertexArray(G.vao);gl.bindBuffer(gl.ARRAY_BUFFER,null);TZ.gpu={P,vao,vbo};
 }
 function tzGPU(b){
@@ -5553,7 +5579,7 @@ function tzGPU(b){
   try{
     const u=P.u;gl.uniform3fv(u.uCam,TZ.pos);gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);
     gl.uniform2f(u.uRes,W,H);gl.uniform1f(u.uPixel,Math.max(.67,Math.min(2.2,H/800)));
-    gl.uniform1f(u.uMusic,live?1+.13*A.energy:1);
+    gl.uniform1f(u.uMusic,live?1+.13*A.energy:1);gl.uniform1f(u.uEpoch,TZ.epoch);gl.uniform1f(u.uSpectrum,TZ.spectrum);
     gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.POINTS,0,TZ.count);
   }finally{gl.disable(gl.BLEND);gl.bindVertexArray(G.vao)}
 }
@@ -5565,12 +5591,14 @@ function tzProject(x,y,z,b,w,h){
 function tzCPU(c,b){
   const data=tzBuild(),scale=Math.max(.67,Math.min(2.2,H/800));
   c.globalCompositeOperation='source-over';c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalCompositeOperation='lighter';
-  for(let i=0;i<data.length;i+=24){
+  for(let i=0;i<data.length;i+=36){
+    if(data[i+8]>TZ.epoch)continue;
     const pt=tzProject(data[i],data[i+1],data[i+2],b,W,H);if(!pt)continue;
     const [x,y,z]=pt;if(x<-24||x>W+24||y<-24||y>H+24)continue;
     const lum=data[i+6],giant=data[i+7],ap=Math.max(.35,Math.min(5,Math.sqrt(14/z)));
     const rad=Math.max(.5,Math.min(12,(giant?2+lum*1.25:.68+lum*.92)*scale*ap));
-    const rgb=[data[i+3],data[i+4],data[i+5]].map(v=>Math.round(v*255)).join(',');
+    const dust=Math.max(0,Math.min(.65,.24+.21*Math.sin(data[i]*.55+data[i+1]*.87)+.17*Math.sin(data[i+1]*1.3-data[i+2]*.45)))*Math.min(z/14,1.8),ext=[.6,1.35,.18][TZ.spectrum];
+    const rgb=[data[i+3],data[i+4],data[i+5]].map((v,k)=>Math.round(v*Math.exp(-dust*ext*[.45,.85,1.4][k])*255)).join(',');
     const alpha=Math.min(1,(.14+lum*.72)*Math.pow(ap,.45)*(live?1+.13*A.energy:1));
     c.fillStyle='rgba('+rgb+','+alpha+')';c.fillRect(x-rad/2,y-rad/2,rad,rad);
     if(giant){
@@ -5582,14 +5610,267 @@ function tzCPU(c,b){
 }
 function tzRender(){
   const b=tzStep(st.dtReal||.016);
+  TZ.pickLabels=[];if(tzKind()==='solar'){solRender(b);tzHUD();return}
+  if(tzKind()!=='cluster'){nzRender(b,tzKind());tzHUD();return}
   if(GLOK&&!TZ.gpuFailed){try{tzGPU(b)}catch(e){TZ.gpuFailed=true;console.warn('Terzan 5 uses CPU rendering:',e)}}
   if(!GLOK||TZ.gpuFailed){tzCPU(wctx,b);if(GLOK)glPost(glUploadCanvas(work),1.1);else display2D()}
-  if(S.names||TZ.keys.size===0&&!TZ.cruise){
-    label(20*DPR,24*DPR,'TERZAN 5   /   FLIGHT SIMULATION','big');
-    label(20*DPR,46*DPR,'WASD move · arrows look · Q/E descend/ascend','info');
-    label(20*DPR,66*DPR,'Shift boost · Space cruise · Home reset · [ / ] change scene','info');
-    label(20*DPR,86*DPR,'Illustrative 3D reconstruction · '+Math.hypot(...TZ.pos).toFixed(1)+' ly from core'+(TZ.cruise?' · CRUISE':''),'info');
+  tzHUD();
+}
+function tzHUD(){
+  if(S.names||TZ.keys.size===0&&!TZ.cruise||TZ.inspect){
+    tzFeatureLabels();
+    const kind=tzKind();label(20*DPR,24*DPR,kind==='cluster'?'TERZAN 5   /   FLIGHT SIMULATION':kind==='cat'?"CAT'S HEAD NEBULA   /   FLIGHT SIMULATION":kind==='lion'?'LION NEBULA   /   FLIGHT SIMULATION':TZ.solarScale?'SOLAR NEIGHBORHOOD   /   LIGHT-YEARS':'SOLAR SYSTEM   /   ORBIT RADII IN AU','big');
+    label(20*DPR,46*DPR,'W / ↑ forward · S / ↓ backward · A/D strafe · Q/E up/down','info');
+    label(20*DPR,66*DPR,'← → turn · I/K pitch · drag to look · wheel travel · Shift boost','info');
+    label(20*DPR,86*DPR,'Z zero in / exit · N/B next/previous target · click a marker · Home reset','info');
+    label(20*DPR,106*DPR,kind==='solar'?(TZ.solarScale?'Nearby stars · V / PgDn: solar system':'Orbital radii in AU · V / PgUp: nearby stars · sizes enlarged'):(kind==='cluster'?'Illustrative time: '+TZ_EPOCHS[TZ.epoch]+' · PgUp/PgDn · End: present':'Illustrative nebula volume')+' · V: '+TZ_SPECTRA[TZ.spectrum],'info');
+    const t=tzTargets()[TZ.selected];if(t)label(20*DPR,146*DPR,(TZ.inspect?'ZERO IN · ':'Selected · ')+t.name+(TZ.inspect?' · W/S zoom · A/D or arrows orbit · Q/E or I/K elevation':''),'info');
+    if(t&&TZ.inspect){label(20*DPR,166*DPR,t.info,'info');if(kind==='solar')label(20*DPR,186*DPR,'Camera distance: '+TZ.inspect.r.toFixed(2)+(TZ.solarScale?' ly':' AU')+' (display sizes enlarged)','info')}
   }
+}
+
+
+/* Two image-inspired 3D nebula volumes. The ray is marched through fixed density
+   fields, so the view changes through the actual model rather than a flat photo.
+   Reference images and object identifications are credited in README. */
+const NZ={P:null,failed:false};
+const NZ_FS=`#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform vec3 uCam,uRight,uUp,uForward;
+uniform float uKind,uSpectrum,uMusic;
+out vec4 o;
+float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+ mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fb(vec3 p){return .57*noise(p)+.27*noise(p*2.1)+.12*noise(p*4.4)+.04*noise(p*9.1);}
+float ell(vec3 p,vec3 center,vec3 radii){return (length((p-center)/radii)-1.)*min(radii.x,min(radii.y,radii.z));}
+float smoothMin(float a,float b,float k){float h=clamp(.5+.5*(b-a)/k,0.,1.);return mix(b,a,h)-k*h*(1.-h);}
+float shell(float d,float w){float q=d/w;return exp(-q*q);}
+vec3 starSky(vec3 rd){
+ vec3 n=abs(rd);vec2 uv=n.x>n.y&&n.x>n.z?rd.zy/n.x:n.y>n.z?rd.xz/n.y:rd.xy/n.z;
+ uv*=170.;vec2 id=floor(uv),f=fract(uv)-.5;
+ float r=hash(vec3(id, floor((rd.x+1.)*3.)));float s=length(f);
+ float st=exp(-s*s*400.)*step(.955,r)*(.3+1.8*pow(r,16.));
+ vec3 color=mix(vec3(.77,.88,1.),vec3(1.,.69,.34),hash(vec3(id,3.)));
+ return color*st+vec3(.004,.006,.012);
+}
+void catField(vec3 p,out vec3 col,out float den){
+ float n=fb(p*2.4),f=fb(p*.7);
+ // Ellipsoidal volumes create a back-turned silhouette, with a smaller head,
+ // irregular ears, shoulder, body and tapering tail. Noise breaks smooth edges.
+ float d=ell(p,vec3(-.28,-.72,.02),vec3(1.00,2.16,.83));
+ d=smoothMin(d,ell(p,vec3(-.15,1.27,.1),vec3(.71,1.1,.64)),.36);
+ d=smoothMin(d,ell(p,vec3(.08,2.50,.08),vec3(.84,.68,.60)),.25);
+ d=smoothMin(d,ell(p,vec3(-.42,3.10,.02),vec3(.32,.89,.33)),.18);
+ d=smoothMin(d,ell(p,vec3(.40,3.02,.08),vec3(.35,.60,.30)),.17);
+ d=smoothMin(d,ell(p,vec3(-.48,-2.80,.13),vec3(.43,1.19,.36)),.24);
+ d=smoothMin(d,ell(p,vec3(-.26,-3.90,.13),vec3(.29,.55,.28)),.17);
+ d+=(n-.5)*.47;
+ float dust=(1.-smoothstep(-.30,.12,d))*(.63+.75*n);
+ float rim=shell(d-.05,.15)*(.44+1.24*n);
+ float diagonal=p.y+.26*p.x;float hot=1.-smoothstep(-1.5,1.2,diagonal);
+ float bg=exp(-pow(abs(p.z)/2.55,2.)-pow(abs(p.x)/7.,4.)-pow(abs(p.y)/6.,4.))*(.16+.67*f)*(.35+.65*n);
+ vec3 blue=vec3(.035,.31,.65),gold=vec3(.78,.27,.045);
+ vec3 gas=mix(blue,gold,hot);float lanes=.55+.45*smoothstep(.19,.72,fb(p*1.25+vec3(1.,3.,0.)));
+ bg*=lanes;
+ float e=shell(length(p-vec3(.47,2.49,-.47)),.135)*1.5;
+ vec3 dustCol=vec3(.072,.030,.014);
+ if(uSpectrum>1.5){dustCol=vec3(.45,.19,.055);dust*=.43;rim*=1.25;}
+ else if(uSpectrum>.5){dust*=1.2;gas*=.8;}
+ col=(dust*dustCol+rim*vec3(.96,.54,.18)*.84+bg*gas+e*vec3(1.,.16,.045))/(dust+rim+bg+e+.001);
+ den=dust*.95+rim*.8+bg*.67+e;
+}
+void lionField(vec3 p,out vec3 col,out float den){
+ float n=fb(p*2.7),f=fb(p*5.7);
+ vec3 a=p/vec3(1.,.94,1.08);float r=length(a);
+ vec3 dir=a/max(r,.001);
+ float flutes=sin(53.*atan(dir.y,dir.x)+6.*noise(dir*6.))*sin(dir.z*31.+5.*noise(dir*9.));
+ float outer=shell(r-(3.65+.23*(n-.5)),.38)*(.42+.57*n+.25*flutes);
+ float mane=shell(r-(3.28+.24*(n-.5)),.45)*(.22+.65*f);
+ // Multiple concentric, offset and bilobed shells; they are fully 3D.
+ vec3 inner=p/vec3(.86,1.05,.95);
+ float bubble=shell(length(inner)-(1.85+.22*(n-.5)),.20)*(.57+.65*n);
+ float lobe=shell(length((p-vec3(-.63,.72,.0))/vec3(.83,1.0,1.0))-(1.02+.13*n),.12);
+ lobe+=shell(length((p-vec3(.62,.74,.08))/vec3(.85,1.0,1.0))-(.98+.13*n),.12);
+ float wisps=shell(r-(2.45+.4*(n-.5)),.26)*(.34+.53*n);
+ float knots=shell(r-3.72,.22)*pow(max(0.,flutes),5.)*(.35+.65*f);
+ float tail=shell(r-3.12,.6)*pow(max(0.,flutes),6.)*.65;
+ vec3 cold=vec3(.12,.13,.70),violet=vec3(.47,.18,.78),rose=vec3(.98,.24,.53),amber=vec3(.96,.37,.12);
+ if(uSpectrum>1.5){rose=vec3(.57,.30,.73);cold=vec3(.20,.31,.84);knots*=1.65;}
+ else if(uSpectrum>.5){rose=vec3(.62,.48,.95);cold=vec3(.15,.45,.68);}
+ float central=exp(-r*r*118.)*9.;
+ float glow=exp(-r*r*1.8)*.06;
+ den=outer*.85+mane*.58+bubble*.80+lobe*.35+wisps*.22+knots*.38+tail*.23+central+glow;
+ col=(cold*outer*.85+violet*mane*.58+rose*bubble*.80+vec3(1.,.46,.73)*lobe*.35+violet*wisps*.22+amber*knots*.38+violet*tail*.23+vec3(1.,.95,1.)*central+rose*glow)/(den+.001);
+}
+void main(){
+ vec2 uv=(gl_FragCoord.xy-uRes*.5)/uRes.y;
+ vec3 rd=normalize(uForward+uRight*uv.x/1.35+uUp*uv.y/1.35);
+ // restrict marching to the bounding sphere; it is visible from all directions.
+ float radius=uKind<1.5?9.:5.2;float v=dot(uCam,rd),disc=v*v-dot(uCam,uCam)+radius*radius;
+ vec3 sky=starSky(rd);if(disc<0.){o=vec4(sky,1.);return;}
+ float root=sqrt(disc),lo=max(0.,-v-root),hi=-v+root;
+ if(hi<=lo){o=vec4(sky,1.);return;}
+ float stepSize=(hi-lo)/92.;vec4 acc=vec4(0.);
+ for(int i=0;i<92;i++){
+   vec3 p=uCam+rd*(lo+(float(i)+.5)*stepSize);
+   vec3 col;float den;
+   if(uKind<1.5)catField(p,col,den);else lionField(p,col,den);
+   float a=1.-exp(-max(0.,den)*stepSize*.70);
+   acc.rgb+=(1.-acc.a)*a*col;acc.a+=(1.-acc.a)*a;
+   if(acc.a>.995)break;
+ }
+ vec3 color=acc.rgb*uMusic+sky*(1.-acc.a);
+ // Tiny bright central stars, using ray distance for a true position in space.
+ vec3 sp=uKind<1.5?vec3(.47,2.49,-.47):vec3(0.);
+ float st=dot(sp-uCam,rd),dist=length(sp-uCam-rd*max(0.,st));
+ float starlight=st>0.?exp(-dist*dist*3300.)*.9+exp(-dist*dist*140.)*.08:0.;
+ color+=starlight*(uKind<1.5?vec3(1.,.35,.12):vec3(1.,.93,1.));
+ color=pow(max(color,vec3(0.)),vec3(.84));o=vec4(color,1.);
+}`;
+function nzGPU(b,kind){
+ if(!NZ.P)NZ.P=glProg(FSQ_VS,NZ_FS);
+ // A reduced ray-march target keeps a useful interactive frame rate on laptops.
+ const scale=Math.min(.55,Math.sqrt(220000/Math.max(1,W*H))),sw=Math.max(96,Math.round(W*scale)),sh=Math.max(64,Math.round(H*scale));
+ if(!G.scene||G.scene.w!==sw||G.scene.h!==sh){glFree(G.scene);G.scene=glTarget(sw,sh,true)}
+ const p=NZ.P,u=p.u;
+ gl.bindVertexArray(G.vao);gl.disable(gl.BLEND);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,G.scene.f);gl.viewport(0,0,sw,sh);gl.useProgram(p.p);
+ gl.uniform2f(u.uRes,sw,sh);gl.uniform3fv(u.uCam,TZ.pos);gl.uniform3fv(u.uRight,b.right);gl.uniform3fv(u.uUp,b.up);gl.uniform3fv(u.uForward,b.forward);
+ gl.uniform1f(u.uKind,kind==='cat'?1:2);gl.uniform1f(u.uSpectrum,TZ.spectrum);gl.uniform1f(u.uMusic,live?1+.12*A.energy:1);drawFSQ();
+ // Keep the reference colors and black background rather than applying global film effects.
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(G.copy.p);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,G.scene.t);gl.uniform1i(G.copy.u.uT,0);gl.uniform2f(G.copy.u.uOut,W,H);drawFSQ();
+}
+const NZ_POINTS={};
+function nzFallbackPoints(kind){
+ if(NZ_POINTS[kind])return NZ_POINTS[kind];
+ const r=tzRandom(kind==='cat'?903:2392),a=[];
+ for(let i=0;i<23000;i++){
+   let x,y,z,c,alpha;
+   if(kind==='lion'){
+     const mu=r()*2-1,az=r()*Math.PI*2,rad=(i<15000?3.5:1.75)+(r()-.5)*.75,q=Math.sqrt(1-mu*mu);
+     x=rad*q*Math.cos(az);y=rad*q*Math.sin(az);z=rad*mu;
+     c=i<15000?(r()<.2?'102,71,201':'70,89,219'):'219,87,158';alpha=.075;
+   }else{
+     x=(r()-.5)*11;y=(r()-.5)*9;z=(r()-.5)*4;
+     const pillar=Math.abs(x+.22)<.8&&Math.abs(y)<3.65;if(pillar){c='92,45,17';alpha=.14}
+     else{c=y+.26*x>0?'25,96,168':'196,72,21';alpha=.055}
+   }
+   a.push({x,y,z,c,alpha});
+ }
+ return NZ_POINTS[kind]=a;
+}
+function nzCPU(c,b,kind){
+ c.globalCompositeOperation='source-over';c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalCompositeOperation='lighter';
+ for(const s of nzFallbackPoints(kind)){
+   const p=tzProject(s.x,s.y,s.z,b,W,H);if(!p)continue;const [x,y,z]=p;if(x<-40||x>W+40||y<-40||y>H+40)continue;
+   const r=Math.max(1,Math.min(25,4.2*Math.sqrt(14/z)*Math.max(.7,H/800)));
+   c.fillStyle='rgba('+s.c+','+s.alpha+')';c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+ }
+ c.globalCompositeOperation='source-over';
+}
+function nzRender(b,kind){
+ if(GLOK&&!NZ.failed)try{nzGPU(b,kind)}catch(e){NZ.failed=true;console.warn('Nebula fallback',e)}
+ if(!GLOK||NZ.failed){nzCPU(wctx,b,kind);if(GLOK)glPost(glUploadCanvas(work),1.1);else display2D()}
+}
+
+/* Solar neighborhood: approximate mean orbit radii and J2000 star positions.
+   Planet phases and physical drawing radii are illustrative, not an ephemeris. */
+const SOL_PLANETS=[
+ ['Sun',0,0,.65,'#ffbf54','G-type star · 1 solar mass'],
+ ['Mercury',.387,.8,.045,'#a49b8b','Rocky planet · 0.387 AU · 88-day year'],
+ ['Venus',.723,2.1,.09,'#d9b867','Cloud-covered rocky planet · 0.723 AU · 225-day year'],
+ ['Earth',1,3.3,.095,'#3a83cc','Rocky planet · 1 AU · 365-day year'],
+ ['Mars',1.524,4.5,.065,'#cb6544','Rocky planet · 1.524 AU · 687-day year'],
+ ['Jupiter',5.20,1.8,.48,'#c7a083','Gas giant · 5.20 AU · 11.9-year orbit'],
+ ['Saturn',9.58,4.1,.41,'#d9c28a','Ringed gas giant · 9.58 AU · 29.4-year orbit'],
+ ['Uranus',19.2,2.8,.21,'#88d6df','Ice giant · 19.2 AU · 84-year orbit'],
+ ['Neptune',30.07,5.5,.20,'#527ee3','Ice giant · 30.07 AU · 165-year orbit'],
+ ['Pluto',39.5,3.8,.04,'#b0a199','Dwarf planet · mean 39.5 AU · 248-year orbit']
+].map(([name,au,a,r,color,info])=>({name,au,pos:[au*Math.cos(a),0,au*Math.sin(a)],r,color,info,dist:Math.max(.45,r*6),min:Math.max(.1,r*2.2)}));
+const SOL_STARS=[
+ ['Proxima Centauri',14+29/60,-62-40/60,4.2,'#ff9b77','Red dwarf · closest known star beyond the Sun'],
+ ['Alpha Centauri A/B',14+39/60,-60-50/60,4.4,'#fff0c4','Binary star system'],
+ ["Barnard’s Star",17+57/60,4+42/60,6,'#ff9a72','Red dwarf'],
+ ['Luhman 16',10+49/60,-53-19/60,6.5,'#b68070','Brown dwarf binary'],
+ ['Wolf 359',10+56/60,7,7.8,'#ff9874','Red dwarf'],
+ ['Lalande 21185',11+3/60,35+58/60,8.3,'#fca27c','Red dwarf'],
+ ['Sirius A/B',6+45/60,-16-42/60,8.6,'#c8e4ff','Binary containing a white dwarf'],
+ ['Epsilon Eridani',3+32/60,-9-27/60,10.5,'#ffe1a4','K-type star'],
+ ['Ross 128',11+47/60,48/60,10.9,'#ffad84','Red dwarf'],
+ ['Procyon A/B',7+39/60,5+13/60,11.4,'#f2eddf','Binary containing a white dwarf'],
+ ['61 Cygni',21+6/60,38+44/60,11.4,'#ffd291','Binary orange dwarf system'],
+ ['Tau Ceti',1+44/60,-15-56/60,11.9,'#fff1c1','G-type star']
+].map(([name,ra,dec,ly,color,info])=>{ra*=Math.PI/12;dec*=Math.PI/180;return {name,ly,pos:[ly*Math.cos(dec)*Math.cos(ra),ly*Math.sin(dec),ly*Math.cos(dec)*Math.sin(ra)],r:.085,color,info:info+' · '+ly+' light-years from Sun',dist:1.3,min:.22}});
+const SOL_LOCAL=[{name:'Sun',pos:[0,0,0],r:.095,color:'#ffd185',info:'Solar System · origin of neighborhood map',dist:1.3,min:.24},...SOL_STARS];
+const TZ_FEATURES={
+ cat:[
+ {pos:[.47,2.49,-.47],name:'Possible embedded young star',info:'Bright eye in the Hubble image · identification uncertain',dist:2.5,min:.3},
+ {pos:[-.2,.5,-.6],name:'Dust pillar · HH 903 region',info:'Dense obscuring material · sculpted by radiation and winds',dist:7,min:.6},
+ {pos:[2.1,2.65,.5],name:'Carina Nebula (NGC 3372)',info:'Ionized gas in the surrounding star-forming region',dist:5,min:.5},
+ {pos:[-2.8,-2,.5],name:'Warm emission and dust',info:'Illustrative location of luminous gas and dust',dist:4,min:.4}],
+ lion:[
+ {pos:[0,0,0],name:'Central white dwarf · NGC 2392',info:'Stellar remnant illuminating the planetary nebula',dist:2.4,min:.25},
+ {pos:[-1.4,1.7,-.6],name:'Inner ionized gas shells',info:'Expanding nested shells of ejected stellar material',dist:4,min:.4},
+ {pos:[3.4,.7,0],name:'Outer dust shell',info:'Dust illuminated by the central star',dist:5,min:.5},
+ {pos:[-3.1,-1.2,0],name:'Cometary dust knots',info:'Dense structures in the nebular outskirts',dist:3,min:.35}],
+ cluster:[
+ {pos:[0,0,0],name:'Terzan 5 · stellar-system core',info:'Milky Way bulge · four observed stellar age groups',dist:6,min:.25},
+ {pos:[4.1,2.1,0],name:'Outer stellar population',info:'Model location · individual stars are not catalogued',dist:4,min:.25}]
+};
+function tzTargets(){const kind=tzKind();return kind==='solar'?(TZ.solarScale?SOL_LOCAL:SOL_PLANETS):TZ_FEATURES[kind]||TZ_FEATURES.cluster}
+function tzInspect(i){
+ const t=tzTargets()[i];if(!t)return;TZ.selected=i;TZ.cruise=false;TZ.vel=[0,0,0];TZ.keys.clear();
+ const d=t.pos.map((x,j)=>x-TZ.pos[j]),len=Math.hypot(...d);
+ if(len>.001){TZ.yaw=Math.atan2(d[0],d[2]);TZ.pitch=Math.max(-1.54,Math.min(1.54,Math.asin(d[1]/len)))}
+ TZ.inspect={r:t.dist};const b=tzBasis(TZ.yaw,TZ.pitch);TZ.pos=t.pos.map((x,j)=>x-b.forward[j]*t.dist);
+}
+let SOL_SKY=null;
+function solSky(){
+ if(SOL_SKY)return SOL_SKY;let seed=3372;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ SOL_SKY=Array.from({length:2000},()=>{const y=2*rand()-1,a=rand()*Math.PI*2,r=Math.sqrt(1-y*y);return [r*Math.cos(a),y,r*Math.sin(a),rand()]});return SOL_SKY;
+}
+function solRender(b){
+ const c=wctx; c.globalCompositeOperation='source-over';c.fillStyle='#030611';c.fillRect(0,0,W,H);
+ const dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
+ for(const p of solSky()){const z=dot(p,b.forward);if(z<.08)continue;const x=W/2+H*1.35*dot(p,b.right)/z,y=H/2-H*1.35*dot(p,b.up)/z;if(x<0||x>W||y<0||y>H)continue;c.fillStyle='rgba(205,224,255,'+(.22+p[3]*.63)+')';c.fillRect(x,y,Math.max(.65,DPR*(p[3]>.97?1.6:.75)),Math.max(.65,DPR*(p[3]>.97?1.6:.75)))}
+ const orbit=(radius,center=[0,0,0],color='rgba(102,153,201,.23)',tilt=0)=>{
+  c.strokeStyle=color;c.lineWidth=Math.max(1,DPR*.65);c.beginPath();let prev=false;
+  for(let j=0;j<=144;j++){const a=j/144*Math.PI*2,p=tzProject(center[0]+Math.cos(a)*radius,center[1]+Math.sin(a)*radius*Math.sin(tilt),center[2]+Math.sin(a)*radius*Math.cos(tilt),b,W,H);if(!p){prev=false;continue}if(prev)c.lineTo(p[0],p[1]);else c.moveTo(p[0],p[1]);prev=true}c.stroke()
+ };
+ if(!TZ.solarScale)for(const t of SOL_PLANETS)if(t.au)orbit(t.au);
+ const items=tzTargets().map((t,i)=>({t,i,p:tzProject(...t.pos,b,W,H)})).filter(v=>v.p).sort((a,b)=>b.p[2]-a.p[2]);
+ for(const {t,i,p} of items){
+  const [x,y,z]=p,r=Math.max(3*DPR,Math.min(Math.max(W,H)*.75,H*1.35*t.r/z));
+  if(x+r<0||x-r>W||y+r<0||y-r>H)continue;
+  const star=!!TZ.solarScale||t.name==='Sun';
+  if(t.name==='Saturn'&&!TZ.solarScale)for(let j=0;j<6;j++)orbit(t.r*(1.38+j*.12),t.pos,'rgba(218,196,150,'+(j===2?.17:.49)+')',.25);
+  if(star){const g=c.createRadialGradient(x,y,r*.1,x,y,r*3.8);g.addColorStop(0,t.color+'cc');g.addColorStop(1,t.color+'00');c.fillStyle=g;c.fillRect(x-r*4,y-r*4,r*8,r*8)}
+  const sun=tzProject(0,0,0,b,W,H),lx=sun?sun[0]-x:-1,ly=sun?sun[1]-y:-1,ll=Math.hypot(lx,ly)||1;
+  const g=c.createRadialGradient(x+r*.34*lx/ll,y+r*.34*ly/ll,r*.06,x,y,r);
+  g.addColorStop(0,star?'#fff8d7':t.color);g.addColorStop(.68,t.color);g.addColorStop(1,star?t.color:'#182039');
+  c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=g;c.fill();
+  if(!star&&r>10*DPR){c.save();c.clip();c.translate(x,y);
+   if(t.name==='Jupiter'||t.name==='Saturn'){c.rotate(-.15);for(let n=-4;n<=4;n++){c.fillStyle=n%2?'rgba(110,72,52,.24)':'rgba(255,236,200,.24)';c.fillRect(-r,n*r/4,r*2,r*.15)}if(t.name==='Jupiter'){c.fillStyle='#a95b43';c.beginPath();c.ellipse(r*.25,r*.28,r*.22,r*.10,0,0,Math.PI*2);c.fill()}}
+   if(t.name==='Earth'){const a=TZ.yaw;for(let j=0;j<8;j++){const lng=j*2.39-a,px=Math.sin(lng)*r*.85,py=Math.sin(j*3.7)*r*.65;if(Math.cos(lng)<0)continue;c.fillStyle=j%2?'#57906b':'#73a56d';c.beginPath();c.ellipse(px,py,r*(.15+j%3*.07),r*(.11+j%2*.08),j,0,Math.PI*2);c.fill()}c.strokeStyle='rgba(240,248,255,.36)';c.lineWidth=r*.045;for(let j=0;j<4;j++){c.beginPath();c.ellipse(0,(j-1.5)*r*.32,r*.85,r*.1,j*.21,0,Math.PI*1.4);c.stroke()}}
+   c.restore()}
+  TZ.pickLabels.push({i,x,y,r:Math.min(100*DPR,r)});
+ }
+ if(GLOK){glPost(glUploadCanvas(work),1.0)}else display2D();
+}
+function tzFeatureLabels(){
+ const kind=tzKind(),b=tzBasis(TZ.yaw,TZ.pitch),targets=tzTargets(),used=[];
+ for(let i=0;i<targets.length;i++){
+  const t=targets[i],p=tzProject(...t.pos,b,W,H);if(!p||p[0]<8*DPR||p[0]>W-8*DPR||p[1]<8*DPR||p[1]>H-8*DPR)continue;
+  const selected=TZ.inspect&&i===TZ.selected,xx=Math.min(W-135*DPR,p[0]+24*DPR),yy=p[1]-12*DPR;
+  TZ.pickLabels.push({i,x:p[0],y:p[1],r:12*DPR});if(!selected&&(yy<174*DPR&&xx<500*DPR||used.some(u=>Math.abs(u[0]-xx)<135*DPR&&Math.abs(u[1]-yy)<17*DPR)))continue;
+  used.push([xx,yy]);TZ.pickLabels.push({i,x:xx+45*DPR,y:yy,r:40*DPR});
+  octx.save();octx.strokeStyle=selected?'#ffd08b':'rgba(170,215,255,.64)';octx.lineWidth=DPR;octx.beginPath();octx.arc(p[0],p[1],(selected?9:5)*DPR,0,Math.PI*2);octx.stroke();octx.beginPath();octx.moveTo(p[0]+5*DPR,p[1]);octx.lineTo(xx,yy);octx.stroke();octx.restore();
+  label(xx,yy,t.name+(t.ly?' · '+t.ly+' ly':''),'star');
+ }
 }
 
 const SCENES=[
@@ -5605,6 +5886,9 @@ const SCENES=[
   {name:'Starfield',draw:starfield,fb:{zoom:1.0,rot:0,trail:0.55}},
   {name:'Deep Space',draw:deepspace,fb:{zoom:1.002,rot:0,trail:0.6}},
   {name:TZ_NAME,kind:'terzan',terzan:true,calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
+  {name:"Cat's Head Nebula · Flight",kind:'terzan',terzan:true,flight:'cat',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
+  {name:'Lion Nebula · Flight',kind:'terzan',terzan:true,flight:'lion',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
+  {name:'Solar System & Local Stars · Flight',kind:'terzan',terzan:true,flight:'solar',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
   {name:'Hypercube 4D',draw:hypercube,fb:{zoom:1.0,rot:0,trail:0.7},dwell:2},
   {name:'Hopf Fibration',draw:hopf,fb:{zoom:1.0,rot:0,trail:0.6},dwell:2},
   {name:'Clifford Torus',draw:clifford,fb:{zoom:1.0,rot:0,trail:0.6},dwell:1.8},
@@ -8489,7 +8773,7 @@ function setScene(i){
   if(window.__glReady&&i!==S.scene)startTransition();
   if(SCENES[S.scene]&&SCENES[S.scene].terzan&&i!==S.scene)TZ.keys.clear();
   S.scene=i;lastSceneChange=performance.now();sceneSel.value=i;st.sceneBeats=0;
-  if(SCENES[i].terzan){sceneSel.blur();TZ.keys.clear()}
+  if(SCENES[i].terzan){sceneSel.blur();tzReset()}
   if(S.palRandom)palRandomPick();
   const pk=SCENES[i].kind;document.getElementById('mdGrp').hidden=!(pk==='md'||pk==='hy'||pk==='photo');
   document.getElementById('hiresL').hidden=pk!=='photo';

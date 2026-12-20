@@ -4,7 +4,7 @@
 
 **Live site:** https://stevenwsharp-ctrl.github.io/fibwave/
 
-- 88 scenes and 17 colour palettes, plus a Health Laboratory with 18 molecules of the body
+- 91 scenes and 17 colour palettes, plus a Health Laboratory with 18 molecules of the body
 - No install, no account, no server: it runs in your browser
 - Works on a laptop, on a 4K TV, and (with the microphone) on a phone
 
@@ -233,9 +233,15 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 **Golden ratio and geometry:** Sunflower · Golden Spiral · Kaleido Bloom · Spiral Scope · Fib Tunnel · Golden Tunnel · Flower of Life · Sri Yantra · Yin-Yang & Bagua · Merkaba & Platonic Solids · Tree of Life · Symmetric Maze · Quasicrystal · Cymatics
 
-**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · **Terzan 5 · Star Cluster Flight** · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
+**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · **Terzan 5 · Star Cluster Flight** · **Cat's Head Nebula · Flight** · **Lion Nebula · Flight** · **Solar System & Local Stars · Flight** · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
 
-**Terzan 5 flight:** A procedural 70,000-star 3D reconstruction inspired by the [NASA Webb/Hubble Terzan 5 image](https://science.nasa.gov/asset/webb/terzan-5-webb-and-hubble-compass-image/). Select **Terzan 5 · Star Cluster Flight** under Scene. Use **W/S** to move forward/back, **A/D** to strafe, **Q/E** to descend/ascend, **arrow keys** to look, **Shift** for boost, **Space** to toggle slow cruise, and **Home** to reset. Use **[ / ]** to switch scenes, or the visual pop-out button (W moves forward in this scene). Stars keep fixed spatial positions as the viewpoint moves. Music adds subtle brightness without changing the star positions or colors. The star depths, luminosities and positions are illustrative, not measured astrometry. The scene renders without the usual cinematic post-processing in WebGL to preserve its star colors and dark background. Image reference: NASA, ESA, CSA, STScI, Giorgia Zullo and Francesco Ferraro (University of Bologna); processing Alyssa Pagan (STScI).
+**Space flight scenes:** Terzan 5 (107,000 simulated stars), Cat's Head Nebula, Lion Nebula, and Solar System & Local Stars. Select a scene in the Scene menu. **W/S or ↑/↓** fly forward/back; **A/D** strafe; **Q/E** move down/up; **←/→** turn; **I/K** pitch; drag to look and scroll to travel. **Shift** boosts speed, **Space** toggles cruise, **Home** resets, and **[ / ]** switches scenes. 
+
+**Zero In:** click an object marker or press **N/B** to cycle targets, then **Z** to toggle between free flight and object-locked orbit. While locked, **A/D or ←/→** orbit horizontally, **Q/E or I/K** orbit vertically; **W/S, ↑/↓, or scroll** zoom. Information about the selected target appears in the HUD.
+
+**Depth, time & wavelength:** The nebulae are procedural volumetric interpretations, not tomographic reconstructions; their depth, feature coordinates and simulated star positions are illustrative. **V** cycles composite, visible and near-infrared model views. In Terzan 5, **Page Up/Down** steps between the four observed star formation age groups and **End** returns to present day. The ages are observationally derived, while the simulated group sizes, locations and wavelength behavior are illustrative. Image references: [NASA Terzan 5 Webb/Hubble](https://science.nasa.gov/asset/webb/terzan-5-webb-and-hubble-compass-image/), [NASA Cat's Head Hubble](https://science.nasa.gov/asset/hubble/cats-head-nebula-hubble-wfc3-image/), [NASA Lion Webb NIRCam/MIRI](https://science.nasa.gov/asset/webb/lion-nebula-nircam-and-miri-image/).
+
+**Solar System & Local Stars:** **V** toggles the solar system (AU) and the stellar neighborhood (light-years); **Page Up/Down** also selects a scale. Orbit radii are approximate mean distances; planet positions, relative drawing sizes, planetary textures and orbit planes are illustrative, not a live ephemeris. Neighborhood star positions are approximate J2000 equatorial positions and distances; binaries are drawn as one marker. See [NASA planet facts](https://science.nasa.gov/solar-system/planets/) and [OpenStax Astronomy, Appendix I: The Nearest Stars](https://openstax.org/books/astronomy-2e/pages/i-the-nearest-stars).
 
 **Higher dimensions and mathematics:** Hypercube 4D · Hopf Fibration · Clifford Torus · Torus Knots · Strange Attractors · Harmonograph · Möbius Wave · Möbius Flow · Pendulum Wave · Quantum Orbitals · Quantum Interference
 
