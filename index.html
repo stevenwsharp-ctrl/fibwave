@@ -5317,6 +5317,56 @@ const POLYS=(()=>{
   for(const p of evenPerms())for(let sg=0;sg<8;sg++){const b=[base[0]*(sg&1?-1:1),base[1]*(sg&2?-1:1),base[2]*(sg&4?-1:1),0];const v=[0,0,0,0];for(let k=0;k<4;k++)v[p[k]]=b[k];C600.push(v)}
   return [withEdges('Tesseract',T,1.6),withEdges('24-cell',C24,Math.SQRT2),withEdges('600-cell',C600.map(v=>v.map(x=>x*r)),r/PHI),withEdges('16-cell',C16,1.45*Math.SQRT2)];
 })();
+/* ---------- Tesseract: the 4D cube, shown 4 ways ----------
+   1 turning inside out (a double rotation in the XW and YZ planes), 2 folding from its 3D net (the "Dalí cross") into 4D,
+   3 slices: what we see when it passes through our 3D space, 4 a field of tesseracts. Red = ana (+w), blue = kata (−w). */
+const TS={a:0,b:0,f:0,s:0};
+const TV=(()=>{const V=[];for(let i=0;i<16;i++)V.push([i&1?1:-1,i&2?1:-1,i&4?1:-1,i&8?1:-1]);return V})();
+const TE=(()=>{const E=[];for(let i=0;i<16;i++)for(let k=0;k<4;k++){const j=i^(1<<k);if(j>i)E.push([i,j,k])}return E})();
+const TQ=(()=>{const Q=[];for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){const o=[0,1,2,3].filter(x=>x!==i&&x!==j);for(const s0 of [-1,1])for(const s1 of [-1,1]){const pt=(a,b)=>{const v=[0,0,0,0];v[i]=a;v[j]=b;v[o[0]]=s0;v[o[1]]=s1;return v};Q.push([pt(-1,-1),pt(1,-1),pt(1,1),pt(-1,1)])}}return Q})();   // the 24 square faces
+function tsP(v,m,F,sc){const q=m?ap4(m,v):v,k=2.0/(3.0-q[3]*0.9);const s=view3([q[0]*k*sc,q[1]*k*sc,q[2]*k*sc],F);s.push(q[3]);return s}
+function tsEdgeCol(w,al){const t=clamp((w+1)/2,0,1);return 'rgba('+Math.round(90+165*t)+','+Math.round(140-60*Math.abs(t-0.5)*2)+','+Math.round(255-165*t)+','+al.toFixed(3)+')'}
+function tsDrawEdges(c,P,a,lw,al){const ord=TE.map((e,k)=>[(P[e[0]][2]+P[e[1]][2])/2,k]).sort((x,y)=>x[0]-y[0]);
+  for(const [,k] of ord){const [i,j]=TE[k],p=P[i],q=P[j],w=(p[4]+q[4])/2,v=spec(k/31);c.strokeStyle=tsEdgeCol(w,al*(0.55+0.45*v));c.lineWidth=Math.max(1,lw*(0.6+0.25*(p[3]+q[3])/(2*Math.min(W,H)*0.3))*(1+v*0.8));c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()}
+  for(const p of P)softDot(c,p[0],p[1],DPR*(5+6*a.hat)*(1+p[4]*0.3),tsEdgeCol(p[4],0.7*al))}
+function tesseract(c,a){
+  q4step(a);flyMode(TS,4);const md=TS.mode,F=Math.min(W,H)*1.1*(1+a.bass*0.05),fade=sstep(Math.min(1,TS.mt*2));
+  TS.a+=st.dt*(0.35+a.bass*0.9+a.kick*0.6)*st.kdirS;TS.b+=st.dt*(0.2+a.mid*0.5);
+  c.save();c.globalAlpha=fade;
+  if(md===0){ // inside out: the inner cube moves out through the faces and becomes the outer cube
+    const m=m4mul(m4rot(0,3,TS.a),m4rot(1,2,TS.b*0.6)),P=TV.map(v=>tsP(v,m,F,1));
+    for(const sq of TQ){const S4=sq.map(v=>tsP(v,m,F,1)),w=(S4[0][4]+S4[2][4])/2;c.fillStyle=tsEdgeCol(w,0.012+0.018*a.mid);c.beginPath();S4.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fill()}
+    tsDrawEdges(c,P,a,DPR*2.6,1);
+    if(S.names)label(18*DPR,26*DPR,'Tesseract · a 4D cube turning in the XW and YZ planes: the inner cube moves out through the faces and becomes the outer cube · 16 corners, 32 edges, 8 cubes · red = +w, blue = −w','info');
+  }else if(md===1){ // folding from the 3D net into 4D and back
+    TS.f+=st.dtReal*(0.12+a.energy*0.15);const ph=(Math.sin(TS.f*TAU/2)+1)/2,t=sstep(clamp(ph*1.2-0.1,0,1));
+    const NET=[[[0,0,0],v=>[v[0],v[1],v[2]],[3,-1]],[[2,0,0],v=>[v[3],v[1],v[2]],[0,1]],[[-2,0,0],v=>[-v[3],v[1],v[2]],[0,-1]],[[0,2,0],v=>[v[0],v[3],v[2]],[1,1]],[[0,-2,0],v=>[v[0],-v[3],v[2]],[1,-1]],
+      [[0,0,-2],v=>[v[0],v[1],-v[3]],[2,-1]],[[0,0,2],v=>[v[0],v[1],v[3]],[2,1]],[[0,0,4],v=>[v[0],v[1],-v[2]],[3,1]]];   // [net position, how the cell's corners sit in the net cube, which cell (axis, side)]
+    const rot=m4mul(m4rot(0,3,TS.a*0.15),m4rot(1,3,TS.b*0.1)),sc=0.3;
+    NET.forEach(([pos,map,[ax,sd]],ci)=>{const corners=TV.filter(v=>v[ax]===sd),pts=corners.map(v=>{const l=map(v),netP=[(pos[0]+l[0])*sc,(pos[1]+l[1])*sc,(pos[2]-1+l[2])*sc],q=ap4(rot,v),k=2.0/(3.0-q[3]*0.9),fold=[q[0]*k,q[1]*k,q[2]*k];
+        return view3([netP[0]+(fold[0]-netP[0])*t,netP[1]+(fold[1]-netP[1])*t,netP[2]+(fold[2]-netP[2])*t],F)});
+      const v=spec(ci/7);c.strokeStyle=col(ci/8,55+30*v,0.85);c.lineWidth=DPR*(1.6+v*2);c.beginPath();
+      for(let i=0;i<8;i++)for(let j=i+1;j<8;j++){let dif=0;for(let k=0;k<4;k++)if(corners[i][k]!==corners[j][k])dif++;if(dif===1){c.moveTo(pts[i][0],pts[i][1]);c.lineTo(pts[j][0],pts[j][1])}}c.stroke();
+      const cx=pts.reduce((s,p)=>s+p[0],0)/8,cy=pts.reduce((s,p)=>s+p[1],0)/8;softDot(c,cx,cy,Math.min(W,H)*0.05,col(ci/8,60,0.08+0.12*v))});
+    if(S.names)label(18*DPR,26*DPR,'Tesseract net · its 8 cubes laid out in 3D (the “Dalí cross”, as in Salvador Dalí’s painting Corpus Hypercubus) fold up through the 4th dimension into the tesseract · now '+Math.round(t*100)+'% folded','info');
+  }else if(md===2){ // slices: our 3D space cuts through the 4D cube
+    const m=m4from(Q4.ang);TS.s+=st.dtReal*(0.18+a.mid*0.3);const cw=1.15*Math.sin(TS.s);
+    const R=TV.map(v=>ap4(m,v)),P=R.map(q=>{const s=view3([q[0]*0.75,q[1]*0.75,q[2]*0.75],F);s.push(q[3]);return s});
+    for(const [i,j] of TE){c.strokeStyle='rgba(160,170,200,0.12)';c.lineWidth=DPR;c.beginPath();c.moveTo(P[i][0],P[i][1]);c.lineTo(P[j][0],P[j][1]);c.stroke()}
+    const cut=(p,q)=>{const t=(cw-p[3])/(q[3]-p[3]);return [p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,p[2]+(q[2]-p[2])*t]};
+    const segs=[];for(const sq of TQ){const r=sq.map(v=>ap4(m,v)),hit=[];for(let e=0;e<4;e++){const p=r[e],q=r[(e+1)%4];if((p[3]-cw)*(q[3]-cw)<0)hit.push(cut(p,q))}if(hit.length===2)segs.push(hit)}
+    const fill=[];for(const [p,q] of segs){const A=view3(p.map(x=>x*0.75),F),B=view3(q.map(x=>x*0.75),F);fill.push(A,B);c.strokeStyle=col(0.1+cw*0.15,70+20*a.hat,0.95);c.lineWidth=DPR*(2.5+a.kick*2);c.beginPath();c.moveTo(A[0],A[1]);c.lineTo(B[0],B[1]);c.stroke();softDot(c,A[0],A[1],DPR*6,col(0.1,80,0.5))}
+    if(S.names)label(18*DPR,26*DPR,'Tesseract slices · a 3D being would see only where our space cuts the 4D cube: as it turns, the slice changes from cube to triangular, hexagonal and octahedral shapes · '+segs.length+' edges in this slice','info');
+  }else{ // a field of tesseracts that fills the screen
+    const cols=W>H?6:4,rows=W>H?3:5,cw=W/cols,ch=H/rows,Fs=Math.min(cw,ch)*1.1;
+    for(let r=0;r<rows;r++)for(let k=0;k<cols;k++){const id=r*cols+k,v=spec(id/(rows*cols-1)),m=m4mul(m4rot(0,3,TS.a+id*0.4),m4mul(m4rot(1,3,TS.b*1.3+id*0.7),m4rot(2,3,TS.a*0.5+id)));
+      const P=TV.map(vv=>{const q=ap4(m,vv),kk=2.0/(3.0-q[3]*0.9);return [(k+0.5)*cw+q[0]*kk*Fs*0.22*(1+v*0.25),(r+0.5)*ch-q[1]*kk*Fs*0.22*(1+v*0.25),0,0,q[3]]});
+      for(const [i,j] of TE){c.strokeStyle=tsEdgeCol((P[i][4]+P[j][4])/2,0.5+0.5*v);c.lineWidth=DPR*(1+v*1.5);c.beginPath();c.moveTo(P[i][0],P[i][1]);c.lineTo(P[j][0],P[j][1]);c.stroke()}}
+    if(S.names)label(18*DPR,26*DPR,'A field of tesseracts · each one turns in its own 4D planes and grows with its own frequency band','info');
+  }
+  c.restore();
+}
+
 const hyp={idx:0,prev:-1,fade:1};
 function drawPoly(c,P,m,alpha,a,F){
   const pts=P.V.map(v=>{const q=ap4(m,v),k=1.9/(2.9-q[3]);const s=view3([q[0]*k,q[1]*k,q[2]*k],F);s.push(q[3]);return s});
@@ -7450,6 +7500,7 @@ const SCENES=[
   {name:'Lion Nebula · Flight',kind:'terzan',terzan:true,flight:'lion',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
   {name:'Solar System & Local Stars · Flight',kind:'terzan',terzan:true,flight:'solar',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
   {name:'Hypercube 4D',draw:hypercube,fb:{zoom:1.0,rot:0,trail:0.7},dwell:2},
+  {name:'Tesseract',draw:tesseract,fb:{zoom:1.0,rot:0,trail:0.45},dwell:2.4},
   {name:'Hopf Fibration',draw:hopf,fb:{zoom:1.0,rot:0,trail:0.6},dwell:2},
   {name:'Clifford Torus',draw:clifford,fb:{zoom:1.0,rot:0,trail:0.6},dwell:1.8},
   {name:'Torus Knots',draw:torusknots,fb:{zoom:1.0,rot:0,trail:0.65},dwell:1.6},
@@ -7502,11 +7553,11 @@ SCENES.forEach(s=>{if(!s.dwell)s.dwell=DWELL[s.name]||(s.kind==='gl'?1.5:s.kind?
 /* ---------- music style: a best guess from tempo, drums, bass weight, distortion and tonality ---------- */
 const STYLES={
  ambient:{name:'Ambient / chill',pal:['Aurora','Glacier','Moonlight','Deep Sea','Nebula'],react:0.9,auto:55,trail:0.9,glow:0.9,
-   scenes:['Forest Canopy','Earth Flight','Music Waterfalls','Flower Fields','Fire & Smoke','Cloudscape','Silk Tapestry','Prism Light','Waterways EQ','Brilliant Horizons','Flock','Living Water','Aspen Leaves','Gemstones & Crystals','Note Patterns','Eternal Voyage','Mirror Lake EQ','Radial Echo EQ','Spin in Honey','Spin in Space','Spin in Water','Möbius Wave','Pendulum Wave','Möbius Flow','Newton Fractal','Apollonian Gasket','Song Mandala','Earth Resonance','Nature & Wonders','Holographic Universe','Nebula Flow','Northern Forest','Moonlit Ocean','Glacier Fjord','Alpine Lake','Quantum Orbitals','Flower of Life','Sri Yantra','Chakras','Earth from Orbit','Moon Phases','Night Sky','Desert Dunes','Particle Galaxy','Hopf Fibration']},
+   scenes:['Tesseract','Forest Canopy','Earth Flight','Music Waterfalls','Flower Fields','Fire & Smoke','Cloudscape','Silk Tapestry','Prism Light','Waterways EQ','Brilliant Horizons','Flock','Living Water','Aspen Leaves','Gemstones & Crystals','Note Patterns','Eternal Voyage','Mirror Lake EQ','Radial Echo EQ','Spin in Honey','Spin in Space','Spin in Water','Möbius Wave','Pendulum Wave','Möbius Flow','Newton Fractal','Apollonian Gasket','Song Mandala','Earth Resonance','Nature & Wonders','Holographic Universe','Nebula Flow','Northern Forest','Moonlit Ocean','Glacier Fjord','Alpine Lake','Quantum Orbitals','Flower of Life','Sri Yantra','Chakras','Earth from Orbit','Moon Phases','Night Sky','Desert Dunes','Particle Galaxy','Hopf Fibration']},
  edm:{name:'EDM / house / techno',pal:['Synthwave','Full Spectrum','Infrared','Golden Drift'],react:2.2,auto:21,trail:0.8,glow:1.0,
-   scenes:['Lava Rivers','Earth Flight','Symmetric Maze','Prism Light','Helix EQ','Brilliant Horizons','Gemstones & Crystals','Eternal Voyage','Cascade EQ','Radial Echo EQ','Spin in Plasma','Spin in Air','Möbius Flow','Pendulum Wave','Mandelbrot Zoom','Mandelbox 3D','Burning Ship','Holographic Universe','Entropy & Order','Golden Tunnel','Kaleido Bloom','MilkDrop Classics','Hypercube 4D','Video Synth','Fractal Bloom','Quasicrystal','Fib Tunnel','Starfield','Julia Set','Torus Knots','Particle Galaxy']},
+   scenes:['Tesseract','Lava Rivers','Earth Flight','Symmetric Maze','Prism Light','Helix EQ','Brilliant Horizons','Gemstones & Crystals','Eternal Voyage','Cascade EQ','Radial Echo EQ','Spin in Plasma','Spin in Air','Möbius Flow','Pendulum Wave','Mandelbrot Zoom','Mandelbox 3D','Burning Ship','Holographic Universe','Entropy & Order','Golden Tunnel','Kaleido Bloom','MilkDrop Classics','Hypercube 4D','Video Synth','Fractal Bloom','Quasicrystal','Fib Tunnel','Starfield','Julia Set','Torus Knots','Particle Galaxy']},
  bass:{name:'Bass music / dubstep / DnB',pal:['Infrared','Ember','Synthwave','Cosmic Dust'],react:2.7,auto:13,trail:0.7,glow:1.2,
-   scenes:['Lava Rivers','Fire & Smoke','Symmetric Maze','Helix EQ','Retro LED EQ','Cascade EQ','Spin in Plasma','Spin in Water','Möbius Wave','Burning Ship','Mandelbox 3D','Entropy & Order','Holographic Universe','MilkDrop Classics','Golden Tunnel','Starfield','Strange Attractors','Fractal Bloom','Video Synth','Deep Space','Hypercube 4D','Alien World','Clifford Torus']},
+   scenes:['Tesseract','Lava Rivers','Fire & Smoke','Symmetric Maze','Helix EQ','Retro LED EQ','Cascade EQ','Spin in Plasma','Spin in Water','Möbius Wave','Burning Ship','Mandelbox 3D','Entropy & Order','Holographic Universe','MilkDrop Classics','Golden Tunnel','Starfield','Strange Attractors','Fractal Bloom','Video Synth','Deep Space','Hypercube 4D','Alien World','Clifford Torus']},
  hiphop:{name:'Hip-hop / R&B',pal:['Gold Leaf','Red Rock','Rose Quartz','Cosmic Dust'],react:1.8,auto:34,trail:0.75,glow:0.8,
    scenes:['Symmetric Maze','Helix EQ','Living Water','Retro LED EQ','Radial Echo EQ','Spin in Air','Pendulum Wave','Lyapunov Space','Ancient & Esoteric','Entropy & Order','Spiral Scope','DNA Helix','Cymatics','Giza & Eye of Horus','Sunflower','Merkaba & Platonic Solids','Red Rock Canyon','Kaleido Bloom']},
  rock:{name:'Rock / metal',pal:['Ember','Solar Flare','Red Rock','Infrared'],react:2.2,auto:21,trail:0.7,glow:0.9,
@@ -7514,7 +7565,7 @@ const STYLES={
  pop:{name:'Pop',pal:['Rose Quartz','Golden Drift','Synthwave','Emerald'],react:1.6,auto:21,trail:0.8,glow:0.9,
    scenes:['Flower Fields','Music Waterfalls','Prism Light','Cloudscape','Flock','Helix EQ','Brilliant Horizons','Aspen Leaves','Note Patterns','Mirror Lake EQ','Radial Echo EQ','Retro LED EQ','Spin in Air','Spin in Space','Harmonic Strings','Möbius Flow','Newton Fractal','Phoenix Fractal','Nature & Wonders','Song Mandala','Kaleido Bloom','Sunflower','Flower of Life','Video Synth','Particle Galaxy','Golden Spiral','Yin-Yang & Bagua','Quantum Interference']},
  classical:{name:'Classical / acoustic',pal:['Moonlight','Gold Leaf','Glacier','Deep Sea'],react:0.8,auto:55,trail:0.88,glow:0.8,
-   scenes:['Earth Flight','Flower Fields','Music Waterfalls','Silk Tapestry','Cloudscape','Flock','Waterways EQ','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Eternal Voyage','Mirror Lake EQ','Spin in Honey','Spin in Space','Harmonic Strings','Pendulum Wave','Mandelbrot Zoom','Apollonian Gasket','Song Mandala','Ancient & Esoteric','Nature & Wonders','Harmonograph','Night Sky','Moon Phases','Solar System','Sri Yantra','Tree of Life','Earth from Orbit','Alpine Lake','Moonlit Ocean','Cymatics','Flower of Life']},
+   scenes:['Tesseract','Earth Flight','Flower Fields','Music Waterfalls','Silk Tapestry','Cloudscape','Flock','Waterways EQ','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Eternal Voyage','Mirror Lake EQ','Spin in Honey','Spin in Space','Harmonic Strings','Pendulum Wave','Mandelbrot Zoom','Apollonian Gasket','Song Mandala','Ancient & Esoteric','Nature & Wonders','Harmonograph','Night Sky','Moon Phases','Solar System','Sri Yantra','Tree of Life','Earth from Orbit','Alpine Lake','Moonlit Ocean','Cymatics','Flower of Life']},
  jazz:{name:'Jazz / lo-fi / soul',pal:['Cosmic Dust','Rose Quartz','Emerald','Gold Leaf'],react:1.1,auto:34,trail:0.85,glow:0.8,
    scenes:['Music Waterfalls','Forest Canopy','Fire & Smoke','Silk Tapestry','Flock','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Mirror Lake EQ','Retro LED EQ','Spin in Water','Spin in Honey','Harmonic Strings','Möbius Wave','Phoenix Fractal','Lyapunov Space','Song Mandala','Holographic Universe','Ancient & Esoteric','Harmonograph','Chakras','Yin-Yang & Bagua','Northern Forest','Moonlit Ocean','Cymatics','Spiral Scope','Quantum Orbitals','DNA Helix']}
 };
