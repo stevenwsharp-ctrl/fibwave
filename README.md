@@ -229,11 +229,20 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 ---
 
-## Scenes (88)
+## Scenes (89)
 
 **Golden ratio and geometry:** Sunflower · Golden Spiral · Kaleido Bloom · Spiral Scope · Fib Tunnel · Golden Tunnel · Flower of Life · Sri Yantra · Yin-Yang & Bagua · Merkaba & Platonic Solids · Tree of Life · Symmetric Maze · Quasicrystal · Cymatics
 
-**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · **Terzan 5 · Star Cluster Flight** · **Cat's Head Nebula · Flight** · **Lion Nebula · Flight** · **Solar System & Local Stars · Flight** · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
+**Space and sky:** Solar System · Night Sky · Live Night Sky (the real sky over your location) · Moon Phases · Starfield · Deep Space · **Earth, Moon & Constellations** · **Terzan 5 · Star Cluster Flight** · **Cat's Head Nebula · Flight** · **Lion Nebula · Flight** · **Solar System & Local Stars · Flight** · Nebula Flow · Particle Galaxy · Lunar Earthrise · Earth from Orbit · Eternal Voyage · Holographic Universe
+
+**Earth, Moon & Constellations:** one model that shows how Earth, the Moon, the Sun, the planets and all 88 constellations sit in relation to each other. The guide panel explains the current view in plain words. It has four views (buttons, or **V**):
+
+- **Overview:** Earth is at the center. The Moon moves on its real tilted orbit. A line from Earth through the Moon shows the constellation behind the Moon. The Sun, the bright planets, and the point opposite the Sun are in their true directions.
+- **From Earth:** the Moon's track through the constellations, with one mark for each day (Moon drawn about 6 times larger).
+- **Star distances:** the stars of a constellation at their different distances from Earth. Change between the side and Earth to see why the figure looks flat.
+- **Moon map:** the side that always faces Earth, with seas, craters, Apollo sites and the current day and night. Select two places to get the distance between them.
+
+Select a constellation, compare it with a second one, change the speed of time, or go to the next new Moon, full Moon, or the time when the Moon is in front of a zodiac constellation. Drag to turn, scroll or pinch to zoom, and click a figure or a marker to select it. *Accuracy:* Moon direction about 0.3°, Moon distance about 0.3%, view from the center of Earth. "In front of" uses the part of the Sun's path that each constellation covers. Overview sizes are enlarged (select **True sizes** for the real ones); star distances use a square-root scale, and far distances are uncertain. Land and Moon surface drawings are simplified. Test: `node tests/earth-moon.test.cjs`.
 
 **Space flight scenes:** Terzan 5 (107,000 simulated stars), Cat's Head Nebula, Lion Nebula, and Solar System & Local Stars. Select a scene in the Scene menu. **W/S or ↑/↓** fly forward/back; **A/D** strafe; **Q/E** move down/up; **←/→** turn; **I/K** pitch; drag to look and scroll to travel. **Shift** boosts speed, **Space** toggles cruise, **Home** resets, and **[ / ]** switches scenes. 
 
@@ -344,7 +353,7 @@ These outside libraries and data load from public CDNs or sites:
 
 - **MilkDrop presets:** [Butterchurn](https://github.com/jberg/butterchurn) and butterchurn-presets (WebGL port of Winamp MilkDrop).
 - **Video Synth:** [Hydra](https://hydra.ojack.xyz/).
-- **Star data:** [d3-celestial](https://github.com/ofrohn/d3-celestial).
+- **Star data:** [d3-celestial](https://github.com/ofrohn/d3-celestial). The Earth, Moon & Constellations scene has a built-in table made from d3-celestial (figures, BSD license) and the [HYG database v4.1](https://github.com/astronexus/HYG-Database) (star positions, brightness and distances, CC BY-SA 4.0). See `THIRD_PARTY_NOTICES.md`.
 - **Photos:** [Wikimedia Commons](https://commons.wikimedia.org/) (each photo shows its own title and credit) and NASA images.
 - **People check for photos:** TensorFlow.js COCO-SSD.
 - **Speech recognition:** [Transformers.js](https://huggingface.co/docs/transformers.js) with OpenAI Whisper (Xenova/whisper-base.en).
