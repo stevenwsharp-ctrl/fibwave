@@ -229,7 +229,7 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 ---
 
-## Scenes (89)
+## Scenes (104)
 
 **Golden ratio and geometry:** Sunflower · Golden Spiral · Kaleido Bloom · Spiral Scope · Fib Tunnel · Golden Tunnel · Flower of Life · Sri Yantra · Yin-Yang & Bagua · Merkaba & Platonic Solids · Tree of Life · Symmetric Maze · Quasicrystal · Cymatics
 
