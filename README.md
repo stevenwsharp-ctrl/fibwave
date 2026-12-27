@@ -190,6 +190,7 @@ If you drag the pop-out window from one screen to another, Auto mode sets itself
 | **A** | Auto-change speed |
 | **P** | Next palette |
 | **L** | Names (explanations on screen) on / off |
+| **Shift + L** | Lock this visualization / unlock |
 | **K** | Key colours on / off |
 | **G** | Film look on / off (grain, colour fringes) |
 | **Z** | Next colour look (Cinema, Film print, Bleach bypass, Neon noir, Classic) |
@@ -206,6 +207,10 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 ### Control panel
 
 - **Scene**, **Random**, **Auto** (change every N beats), **Order** (in order or random).
+- **Lock**: stay on one visualization or one type.
+  - **This visualization** holds the current scene, and the current preset in MilkDrop, Video Synth and the photo scenes. Auto, drops, big hits, Match style and Random cannot change it. **R** changes only the look.
+  - **One type** (for example Fractals, or Space and sky) lets scenes change, but only inside that type.
+  - If you select a different scene yourself, the lock moves to that scene or its type. Fibwave remembers the lock.
 - **Palette**:
   - **🌈 Living Rainbow** follows the sound.
   - **🎲 Random** gives a new palette for each scene.
