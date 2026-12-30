@@ -437,6 +437,7 @@ body:not(.locked) #showUi{display:none}
   <div class="grp">
     <label class="ctl" for="scene">Scene <select id="scene"></select></label>
     <label class="ctl" for="lockSel" title="Stay on one visualization, or on one type. Auto, drops, Match style and Random obey the lock (Shift + L)">🔒 Lock <select id="lockSel"><option value="">Off</option></select></label>
+    <button class="btn" id="lockView" title="Show the next view of this visualization. The lock stays on ( ] )" hidden>Next view</button>
     <button class="btn" id="bRnd">Random</button>
     <label class="chk" for="names"><input type="checkbox" id="names"> Names</label>
     <label class="chk" for="verseChk" title="Show Bible verses (KJV) in Mirror Lake EQ and Eternal Voyage"><input type="checkbox" id="verseChk" checked> Verses</label>
@@ -716,8 +717,11 @@ function stopSource(){
 }
 function started(label){
   srcLabel=label;live=true;hideStart();
-  if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+  keepAwake();
 }
+// keep the screen on; the browser drops this when the tab is hidden, so ask again when it comes back
+function keepAwake(){if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)keepAwake()});
 /* Chrome puts its "sharing to this tab" bar on the tab that RECEIVES the shared sound. So a small helper window receives it,
    and passes the sound to Fibwave: the visuals tab never gets the bar. Keep the helper open (it can sit on the Mac screen or be minimised). */
 let CAPW=null;
@@ -1146,20 +1150,22 @@ function onBeat(now){
   }
   A.pulse=Math.max(A.pulse,1);A.beats++;
   hueOff=S.keyColor&&A.tonal>0.45?keyHueDisp+[0,30,-30,60][A.beats%4]:(hueOff+137.508)%360;
-  st.sym=[5,8,13][Math.floor(A.beats/8)%3];
-  st.sarms=[2,3,5][Math.floor(A.beats/8)%3];
-  st.arms=Math.floor(A.beats/21)%2+1;
+  if(!viewHeld())st.sym=[5,8,13][Math.floor(A.beats/8)%3];
+  if(!viewHeld())st.sarms=[2,3,5][Math.floor(A.beats/8)%3];
+  if(!viewHeld()){VB.beats++;st.arms=Math.floor(A.beats/21)%2+1}
   if(A.beats%13===0)st.kdir*=-1;
   if(A.beats%8===0)sky.pickHL=true;
   if(A.beats%6===0&&meteors.length<3)spawnMeteor();
   if(A.beats%34===0)ds.wantPlanet=true;
   st.sceneBeats=(st.sceneBeats||0)+1;
+  if(!viewHeld()){
   if(A.beats%16===0){hypNext();knotNext()}
   if(A.beats%8===0){hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0}
   if(A.beats%16===0)tol.flash=0;
   if(A.beats%32===0&&SCENES[S.scene].name==='Strange Attractors')attNext();
   if(A.beats%32===0&&SCENES[S.scene].name==='Quantum Orbitals')orbSet(qo.pair+1+Math.floor(Math.random()*3));
   if(A.beats%16===0&&SCENES[S.scene].name==='Gateway')gwNext();
+  }
   if(A.beats%64===0&&SCENES[S.scene].name==='Entropy & Order')entReverse();
   // cut on the first beat of a bar (like an editor cutting on the downbeat); hold longer in quiet sections
   const hold=S.auto*(SCENES[S.scene].dwell||1)*(A.section==='CALM'||A.section==='BREAK'?1.4:A.section==='DROP'?0.75:1);
@@ -1167,10 +1173,22 @@ function onBeat(now){
   window.dispatchEvent(new CustomEvent('fibwave:beat',{detail:{bpm:A.bpm,bass:A.bass,mid:A.mid,treb:A.treb,energy:A.energy,section:A.section,key:NOTE[A.keyRoot]+(A.keyMinor?'m':''),color:col(0,60,1),scene:SCENES[S.scene].name}}));
 }
 let snareN=0;
+// the view clock: views, presets and shapes inside a scene follow VB, not A.beats. While "This visualization" is locked it stops, so nothing switches.
+const VB={beats:0,t:0};
+function viewHeld(){return lockHeld()}
+function viewEvents(){hypNext();knotNext();hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0}
+function viewStep(){                                      // you ask for the next view while the lock stays on
+  const k=sceneKind(),n=SCENES[S.scene].name;
+  if(k==='md'||k==='hy'||k==='photo'){presetNext(1);return}
+  VB.beats+=48;st.sym=[5,8,13][Math.floor(VB.beats/8+1)%3];st.sarms=[2,3,5][Math.floor(VB.beats/8+1)%3];viewEvents();hgNext(true);
+  if(n==='Strange Attractors')attNext();if(n==='Quantum Orbitals')orbSet(qo.pair+1);if(n==='Gateway')gwNext();if(n==='Mandelbrot Zoom'){const z=SCENES[S.scene];z.k=((z.k||0)+1)%MB_SPOTS.length;z.z=0;z.dir=1}
+  if(n==='Health Laboratory'){if(BODY.view==='lab')document.getElementById('labNext').click();else bodyPick()}
+  toast('Next view · still locked');
+}
 function onSnare(){snareN++;if(snareN%16===0)st.kdir*=-1;if(snareN%4===0)q4flip()}
 function onDrop(now){
   lv.lastDrop=now;A.drop=1;A.pulse=1.6;hueOff=(hueOff+180)%360;FX.lastJolt=now;if(S.hitfx)transitionHit(1.3);
-  hypNext();knotNext();tol.flash=0;entReverse();if(SCENES[S.scene].name==='Strange Attractors')attNext();if(SCENES[S.scene].name==='Quantum Orbitals')orbSet(Math.floor(Math.random()*ORB_PAIRS.length));
+  tol.flash=0;entReverse();if(!viewHeld()){hypNext();knotNext();if(SCENES[S.scene].name==='Strange Attractors')attNext();if(SCENES[S.scene].name==='Quantum Orbitals')orbSet(Math.floor(Math.random()*ORB_PAIRS.length))}
   if(S.auto&&!SCENES[S.scene].noAuto&&performance.now()-lastSceneChange>6000*(SCENES[S.scene].dwell||1))advance('drop');
   window.dispatchEvent(new CustomEvent('fibwave:drop',{detail:{energy:A.energy}}));
 }
@@ -2058,7 +2076,7 @@ const QUANTUM_SCENES=[
    step(a){
      const kT=A.tonal>0.35?9+A.note*1.1:12+A.cent*12;this.k=(this.k||kT)+(kT-(this.k||kT))*Math.min(1,st.dt*2);
      this.a=(this.a||0)+st.dt*(3+a.bass*9+a.kick*6);this.b=(this.b||0)+st.dt*(0.05+a.mid*0.2)*st.kdirS;this.c=this.k;
-     this.d=[3,5,8,13][Math.floor(A.beats/16)%4];
+     this.d=[3,5,8,13][Math.floor(VB.beats/16)%4];
      if(S.names)label(18*DPR,26*DPR,this.d+' wave sources · wavelength follows the note '+NOTE[A.note]+' · bright bands = waves in phase','info');
    }}
 ];
@@ -2657,8 +2675,8 @@ function camP(C,p){const d=v3.sub(p,C.pos),Z=v3.dot(d,C.f);if(Z<0.04)return null
 const sstep=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const hh=i=>{const x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(x)};
 // change the vantage point every 16 beats (or 15 s with no beat)
-function flyMode(o,n){const b=Math.floor(A.beats/16);if(o.mb===undefined){o.mb=b;o.mode=0;o.prev=0;o.mt=1;o.mT=0}
-  const dr=st.dtReal||0.016;o.mT+=dr;if(b!==o.mb||o.mT>15){o.mb=b;o.mT=0;o.prev=o.mode;o.mode=(o.mode+1)%n;o.mt=0}
+function flyMode(o,n){const b=Math.floor(VB.beats/16);if(o.mb===undefined){o.mb=b;o.mode=0;o.prev=0;o.mt=1;o.mT=0}
+  const dr=st.dtReal||0.016;if(!viewHeld())o.mT+=dr;if(b!==o.mb||o.mT>15){o.mb=b;o.mT=0;o.prev=o.mode;o.mode=(o.mode+1)%n;o.mt=0}
   o.mt=Math.min(1,o.mt+dr/2.5);return sstep(o.mt)}
 
 /* DNA: a real B-form double helix – 10.5 base pairs per turn, 0.34 nm apart, a major and a minor groove */
@@ -2685,8 +2703,8 @@ function dnaCam(m,zc,F,pace){
 }
 function dnaFly(c,a){
   flyStep();const bl=flyMode(DN,5),pace=flyPace(DN);
-  const fb=Math.floor(A.beats/32)+Math.floor(st.t/30);if(DN.fk!==fb){DN.fk=fb;DN.fp=DN.f;DN.f=(DN.f+1)%3;DN.fb=0}DN.fb=Math.min(1,DN.fb+st.dtReal/4);   // the form changes every 32 beats
-  const sb=Math.floor(A.beats/16)+Math.floor(st.t/14);if(DN.sb!==sb){DN.sb=sb;DN.sm=Math.floor(hh(sb*1.3)*4);if(DN.sm===3)DN.sk=0}           // solid / ghost / ebb / sketch
+  const fb=Math.floor(VB.beats/32)+Math.floor(VB.t/30);if(DN.fk!==fb){DN.fk=fb;DN.fp=DN.f;DN.f=(DN.f+1)%3;DN.fb=0}DN.fb=Math.min(1,DN.fb+st.dtReal/4);   // the form changes every 32 beats
+  const sb=Math.floor(VB.beats/16)+Math.floor(VB.t/14);if(DN.sb!==sb){DN.sb=sb;DN.sm=Math.floor(hh(sb*1.3)*4);if(DN.sm===3)DN.sk=0}           // solid / ghost / ebb / sketch
   DN.sk=Math.min(1,DN.sk+st.dtReal/7);DN.zp+=st.dtReal*0.6*pace;
   const solid=DN.sm===0?1:DN.sm===1?0.35:DN.sm===2?0.5+0.5*Math.sin(st.t*0.8*pace):0.6,sketch=DN.sm===3;
   const F=dnaForm();DN.s+=st.dt*(DN.mode===0||DN.mode===4?2:4.5)*(0.6+a.bass*1.4+a.kick*0.5)*pace*FLY.speed;
@@ -2926,7 +2944,7 @@ function gwNext(){GW.ch=(GW.ch+1)%GWC.length;GW.chT=0;GW.boxes=[]}
 const gwP=Array.from({length:140},(_,i)=>({L:0.35+0.65*((i*0.618)%1),u:Math.random(),side:i%2}));
 function gateway(c,a){
   const cx=W/2,cy=H*0.5,S0=Math.min(W,H)*0.46,now=performance.now()/1000,ch=GW.ch;
-  GW.chT+=st.dt;if(!(A.bpm>0)&&GW.chT>22)gwNext();          // with no beat, a new chapter every 22 s
+  GW.chT+=st.dt;if(!(A.bpm>0)&&GW.chT>22&&!viewHeld())gwNext();          // with no beat, a new chapter every 22 s
   const pr=clamp(GW.chT/12,0,1);
   const br=0.5-0.5*Math.cos(now*TAU/11);                     // resonant breathing pacer (about 5.5 s in, 5.5 s out)
   const em=k=>ch===k?1:0.45;                                  // the element of this chapter is brighter
@@ -3031,7 +3049,7 @@ function attractors(c,a){
 }
 const HARM=[[1,2,'octave'],[2,3,'perfect fifth'],[3,4,'perfect fourth'],[4,5,'major third'],[5,6,'minor third'],[3,5,'major sixth'],[5,8,'Fibonacci 5:8 (near φ)'],[8,13,'Fibonacci 8:13']];
 const hg={t:0,k:1,ph:[0,0,0,0],pts:[]};
-function hgNext(){hg.k=(hg.k+1+Math.floor(Math.random()*3))%HARM.length;hg.t=0;hg.pts=[];hg.ph=[Math.random()*TAU,Math.random()*TAU,Math.random()*TAU,Math.random()*TAU]}
+function hgNext(force){hg.t=0;hg.pts=[];if(viewHeld()&&!force)return;hg.k=(hg.k+1+Math.floor(Math.random()*3))%HARM.length;hg.ph=[Math.random()*TAU,Math.random()*TAU,Math.random()*TAU,Math.random()*TAU]}
 function harmonograph(c,a){
   const [p,q,name]=HARM[hg.k],w=2.2,d=0.012,R=Math.min(W,H)*0.22,cx=W/2,cy=H/2;
   const steps=Math.round(40+a.energy*60);
@@ -3121,7 +3139,7 @@ const SCI_SCENES=[
      this.a=r*Math.cos(this.th);this.b=r*Math.sin(this.th);const z=1.45-a.kick*0.08-a.drop*0.25;this.c=(this.c||z)+(z-(this.c||z))*Math.min(1,st.dt*6);this.d=st.t*0.02*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Julia set · z → z² + c with c = '+this.a.toFixed(3)+(this.b>=0?' + ':' − ')+Math.abs(this.b).toFixed(3)+'i','info')}},
   {name:'Quasicrystal',kind:'gl',fs:FS_QUASI,rs0:0.8,rsMax:1,th:0.8,dwell:1.2,
-   step(a){this.a=(this.a||0)+st.dt*(1+a.bass*3+a.kick*2);this.b=(this.b||0)+st.dt*0.02*st.kdirS;this.c=0;this.d=[5,7,8,12][Math.floor(A.beats/16)%4];
+   step(a){this.a=(this.a||0)+st.dt*(1+a.bass*3+a.kick*2);this.b=(this.b||0)+st.dt*0.02*st.kdirS;this.c=0;this.d=[5,7,8,12][Math.floor(VB.beats/16)%4];
      if(S.names)label(18*DPR,26*DPR,this.d+' plane waves add up to an order that never repeats (like Penrose tiles and real quasicrystals)','info')}}
 ];
 GLSCENES.push(...SCI_SCENES);
@@ -3251,7 +3269,7 @@ const FRACTAL_SCENES=[
      const deep=Math.log(3/0.00022);                        // zoom from the whole set down to a scale of 0.0002
      this.z+=st.dt*(0.09+a.bass*0.16+a.build*0.2)*this.dir*(this.dir<0?4:1);
      if(this.z>=deep){this.z=deep;this.dir=-1}
-     if(this.z<=0&&this.dir<0){this.z=0;this.dir=1;this.k=(this.k+1)%MB_SPOTS.length}
+     if(this.z<=0&&this.dir<0){this.z=0;this.dir=1;if(!viewHeld())this.k=(this.k+1)%MB_SPOTS.length}   // locked: zoom into the same place again
      const sp=MB_SPOTS[this.k],sc=3*Math.exp(-this.z),f=clamp(this.z/2.2,0,1);
      this.a=-0.6+(sp[1]+0.6)*f;this.b=sp[2]*f;this.c=sc/(1+a.kick*0.02);this.d=st.t*0.02*st.kdirS;
      this.e=Math.round(110+this.z*30);this.f=(this.f||0)+st.dt*(0.01+a.mid*0.05);
@@ -3261,7 +3279,7 @@ const FRACTAL_SCENES=[
      this.a=-0.45+(-1.762+0.45)*t;this.b=-0.5+(-0.028+0.5)*t;this.c=zz*(1-a.kick*0.03);this.d=(this.d||0)+st.dt*0.01;
      if(S.names)label(18*DPR,26*DPR,'Burning Ship fractal · z → (|x| + i|y|)² + c · the "ship" sails at c ≈ −1.76 − 0.03i','info')}},
   {name:'Newton Fractal',kind:'gl',fs:FS_NEWTON,rs0:0.75,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.a=1+0.35*Math.sin(st.t*0.11)+a.bass*0.25+a.drop*0.3;this.b=[3,4,5,6,3,5][Math.floor(A.beats/32)%6];this.c=2.4-a.kick*0.08;this.d=(this.d||0)+st.dt*(0.02+a.mid*0.05)*st.kdirS;
+   step(a){this.a=1+0.35*Math.sin(st.t*0.11)+a.bass*0.25+a.drop*0.3;this.b=[3,4,5,6,3,5][Math.floor(VB.beats/32)%6];this.c=2.4-a.kick*0.08;this.d=(this.d||0)+st.dt*(0.02+a.mid*0.05)*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Newton fractal · Newton’s method finds the '+this.b+' roots of z^'+this.b+' = 1; each colour is the root a starting point flows to (step size '+this.a.toFixed(2)+')','info')}},
   {name:'Phoenix Fractal',kind:'gl',fs:FS_PHOENIX,rs0:0.75,rsMax:1,th:0.8,dwell:1.5,
    step(a){this.a=0.5667+0.02*Math.sin(st.t*0.13)+a.bass*0.01;this.b=-0.5+0.06*Math.sin(st.t*0.09)+a.mid*0.03;this.c=1.55-a.kick*0.05;this.d=(this.d||0)+st.dt*0.01;
@@ -3270,7 +3288,7 @@ const FRACTAL_SCENES=[
    step(a){this.a=1.15+0.15*Math.sin(st.t*0.05)+a.bass*0.05;this.b=(this.b||0)+st.dt*(0.01+a.mid*0.03);this.c=1.6+0.4*Math.sin(st.t*0.03)-a.kick*0.05;this.d=(this.d||0)+st.dt*0.02*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Apollonian gasket · circles packed inside circles forever, made by circle inversion (Apollonius of Perga, about 200 BCE)','info')}},
   {name:'Lyapunov Space',kind:'gl',fs:FS_LYAP,rs0:0.6,rsMax:1,th:0.8,dwell:1.5,
-   step(a){const q=LY_SEQ[Math.floor(A.beats/32)%LY_SEQ.length];this.d=q[1];this.e=q[2];
+   step(a){const q=LY_SEQ[Math.floor(VB.beats/32)%LY_SEQ.length];this.d=q[1];this.e=q[2];
      const t=st.t*0.02;this.a=3.0+0.35*Math.sin(t)+a.bass*0.02;this.b=3.3+0.3*Math.cos(t*0.8);this.c=0.9-0.25*Math.sin(t*0.6)-a.kick*0.02;this.f=(this.f||0)+st.dt*0.01;
      if(S.names)label(18*DPR,26*DPR,'Lyapunov fractal · the population formula x → r·x(1−x), with r switching '+q[0]+' · gold = order (stable), blue = chaos','info')}},
   {name:'Mandelbox 3D',kind:'gl',fs:FS_MBOX,rs0:0.42,rsMax:0.7,th:0.85,dwell:1.8,
@@ -5635,7 +5653,7 @@ const HB_B=60,hbBg=i=>Math.exp(-(i+0.5)/HB_B*1.9),hbSg=i=>0.34*Math.exp(-0.5*(((
 const HB_CDF=(()=>{const o=[];let s=0;for(let i=0;i<HB_B;i++){s+=hbBg(i)+hbSg(i);o.push(s)}return o})();
 function hbPeak(c,a){
   if(!HB.h){HB.h=new Float64Array(HB_B);HB.n=0;HB.sp=[]}const dt=Math.min(0.05,st.dtReal||0.016),tot=HB_CDF[HB_B-1],x0=W*0.08,x1=W*0.94,yb=H*0.86,bw=(x1-x0)/HB_B;
-  HB.acc=(HB.acc||0)+dt*(HB.n<150?90:900)*(0.4+a.energy+a.kick*1.6);let m=Math.floor(HB.acc);HB.acc-=m;if(HB.n<9000)while(m-->0){const r=Math.random()*tot,i=HB_CDF.findIndex(x=>x>=r);HB.h[i]++;HB.n++;if(HB.sp.length<70)HB.sp.push([i,0,Math.random(),Math.random()<hbSg(i)/(hbSg(i)+hbBg(i))])}
+  HB.acc=(HB.acc||0)+dt*(HB.n<150?90:900)*(0.4+a.energy+a.kick*1.6);let m=Math.floor(HB.acc);HB.acc-=m;HB.full=HB.n>=9000?(HB.full||0)+dt:0;if(HB.full>14){HB.h.fill(0);HB.n=0;HB.full=0}if(HB.n<9000)while(m-->0){const r=Math.random()*tot,i=HB_CDF.findIndex(x=>x>=r);HB.h[i]++;HB.n++;if(HB.sp.length<70)HB.sp.push([i,0,Math.random(),Math.random()<hbSg(i)/(hbSg(i)+hbBg(i))])}
   const mx=Math.max(8,HB.n/tot*1.12),hh0=H*0.64,Y=v=>yb-v/mx*hh0,X=i=>x0+(i+0.5)*bw,curve=f=>{c.beginPath();for(let i=0;i<=HB_B*3;i++){const u=i/3-0.5,p=Y(f(u)*HB.n/tot);i?c.lineTo(X(u),p):c.moveTo(X(u),p)}};
   for(let i=0;i<HB_B;i++){const v=spec(i/(HB_B-1)),s=hbSg(i)/0.34,y=Y(HB.h[i]),g=c.createLinearGradient(0,yb,0,y-1);g.addColorStop(0,col(0.6-0.45*s,35,0.05));g.addColorStop(1,col(0.6-0.45*s,52+22*v,0.25+0.45*v+0.2*s));c.fillStyle=g;c.fillRect(x0+i*bw+DPR,y,bw-2*DPR,yb-y);
     if(HB.h[i]>0){const e=Math.sqrt(HB.h[i]);c.strokeStyle='rgba(240,244,255,0.75)';c.lineWidth=DPR*1.3;c.beginPath();c.moveTo(X(i),Y(HB.h[i]+e));c.lineTo(X(i),Y(Math.max(0,HB.h[i]-e)));c.stroke();c.fillStyle='rgba(255,255,255,0.95)';c.beginPath();c.arc(X(i),y,DPR*(2.4+1.5*v),0,TAU);c.fill()}}
@@ -5648,7 +5666,7 @@ function hbPeak(c,a){
     label(18*DPR,48*DPR,sure>0.5?'The peak at 125 GeV is the Higgs boson: the pairs that come from its decay all have the same mass':'Most pairs are background and have many different masses. Collect more, and look for a peak','info')}
 }
 function higgs(c,a){
-  q4step(a);if(HB.mT<14)HB.mb=Math.floor(A.beats/16);flyMode(HB,4);   // each view tells a story, so it stays at least 14 s
+  q4step(a);if(HB.mT<14&&!viewHeld())HB.mb=Math.floor(VB.beats/16);flyMode(HB,4);   // each view tells a story, so it stays at least 14 s
   if(HB.seen!==HB.mode){HB.seen=HB.mode;HB.t=0;HB.tr=[];HB.ev=null;HB.h=null;HB.fl=[]}
   c.save();c.globalAlpha=sstep(Math.min(1,HB.mt*2));[hbHat,hbHit,hbMassScene,hbPeak][HB.mode](c,a);c.restore();
 }
@@ -6169,7 +6187,7 @@ function gizaStep(sc,a){
    so a peak comes back as a valley and the two halves join without a break. */
 const MOB={ph:0,ph2:0,k:3.5,k2:1.5,yaw:0,N:200};
 function mobiusWave(c,a){
-  const ks=[2.5,3.5,4.5,5.5];MOB.k=ks[Math.floor(A.beats/32)%4];
+  const ks=[2.5,3.5,4.5,5.5];MOB.k=ks[Math.floor(VB.beats/32)%4];
   const tempo=S.timbre&&live?TB.tempo:1;MOB.ph+=st.dt*(1.6+a.bass*2.2)*tempo;MOB.ph2-=st.dt*(0.9+a.mid*1.5);MOB.yaw+=st.dt*(0.06+a.mid*0.05)*st.kdirS;
   const amp=0.16+a.bass*0.22+a.kick*0.08+a.drop*0.2,amp2=0.05+a.mid*0.12,Rm=1,wid=0.32,N=MOB.N,du=TAU/N;
   const cy=Math.cos(MOB.yaw),sy=Math.sin(MOB.yaw),tp=0.55+0.12*Math.sin(st.t*0.05),cp=Math.cos(tp),sp=Math.sin(tp),F=Math.min(W,H)*1.15,cam=3.2;
@@ -6571,7 +6589,7 @@ function verseDraw(){
 }
 const ETERNAL_SCENES=[
  {name:'Mirror Lake EQ',kind:'gl',fs:FS_LAKEEQ,rs0:0.7,rsMax:1,th:0.8,dwell:2.2,
-  step(a){this.a=(this.a||0)+st.dt*(0.3+a.mid*0.4);this.b=(this.b||0)+st.dt*(0.6+a.bass*2+a.kick);this.c=0.08*Math.sin(st.t*0.03);this.e=Math.floor(A.beats/16);
+  step(a){this.a=(this.a||0)+st.dt*(0.3+a.mid*0.4);this.b=(this.b||0)+st.dt*(0.6+a.bass*2+a.kick);this.c=0.08*Math.sin(st.t*0.03);this.e=Math.floor(VB.beats/16);
     verseDraw();if(S.names)label(18*DPR,26*DPR,'Mirror Lake EQ · the middle mountains are an equalizer (their height follows the spectrum) · bars of flower-of-life circles, chevrons, fractals and hexagons stand on the shore · the lake mirrors it all','info')}},
  {name:'Eternal Voyage',kind:'gl',fs:FS_ETERNAL,rs0:0.42,rsMax:0.75,th:0.75,dwell:2.6,
   step(a){this.b=(this.b||0)+st.dt*(0.9+a.bass*2.5+a.kick*1.2+a.build*2+a.drop*4);this.a=(this.a||0)+st.dt*(0.05+a.mid*0.2)*st.kdirS;
@@ -6633,7 +6651,7 @@ void main(){
 }`;
 const GEM_SCENE={name:'Gemstones & Crystals',kind:'gl',fs:FS_GEMS,rs0:0.5,rsMax:0.85,th:0.82,dwell:2.4,
   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.15);this.b=(this.b||0)+st.dt*(0.5+a.bass);this.f=(this.f||0)+st.dt*(0.35+a.energy*0.8+a.kick*0.6);
-    const gb=Math.floor(A.beats/16)+Math.floor(st.t/20);if(this.gb!==gb){this.gb=gb;this.gi=((this.gi||0)+1)%GEMS.length;this.gt=0}this.gt=Math.min(1,(this.gt||0)+st.dtReal/1.5);
+    const gb=Math.floor(VB.beats/16)+Math.floor(VB.t/20);if(this.gb!==gb){this.gb=gb;this.gi=((this.gi||0)+1)%GEMS.length;this.gt=0}this.gt=Math.min(1,(this.gt||0)+st.dtReal/1.5);
     this.e=this.gi+(this.gt<1?0:0);this.c=0.1*Math.sin(st.t*0.05);
     const g=GEMS[this.gi];if(S.names){label(18*DPR,26*DPR,'Gemstones & crystals · '+g[0]+': '+g[1],'info');label(18*DPR,48*DPR,'The crystals grow with their frequency band · a warm light and a coloured light circle them with the beat','info')}
     else if(this.gt<1||st.t%20<4)label(18*DPR,H-30*DPR,g[0],'info')}};
@@ -6683,7 +6701,7 @@ void main(){
 }`;
 const WATER_SCENE={name:'Living Water',kind:'gl',fs:FS_WATER,rs0:0.7,rsMax:1,th:0.85,dwell:2.4,
   step(a){this.b=(this.b||0)+st.dt*(0.7+a.mid*0.8+a.kick*0.4);this.a=(this.a||0)+st.dt*(1+a.energy);this.f=(this.f||0.9)+st.dt*(0.02+a.build*0.05);
-    const mb=Math.floor(A.beats/32)+Math.floor(st.t/40);if(this.mb!==mb){this.mb=mb;this.mi=((this.mi===undefined?-1:this.mi)+1)%3}this.e=this.mi;
+    const mb=Math.floor(VB.beats/32)+Math.floor(VB.t/40);if(this.mb!==mb){this.mb=mb;this.mi=((this.mi===undefined?-1:this.mi)+1)%3}this.e=this.mi;
     const ph=((this.f%TAU)+TAU)%TAU,dayName=ph<0.2||ph>5.9?'sunrise':ph<2.9?'day':ph<3.4?'sunset':'night';
     if(S.names){label(18*DPR,26*DPR,'Living water · '+['ocean swells','a calm lake','a flowing river'][this.mi]+' · '+dayName+' · the sun and the moon move across the sky; the moon’s pull raises and lowers the tide','info');
       label(18*DPR,48*DPR,'Waves are made of several sine waves added together · the bass makes them taller, kicks send rings across the water','info')}}};
@@ -6751,7 +6769,7 @@ const NATURE2=[
     if(S.names)label(18*DPR,26*DPR,'Waterways EQ · '+(this.a<-0.4?'zoomed in: ripples on the water':this.a>0.6?'zoomed out: a whole river system':'rivers and an ocean')+' · each order of stream gets wider with its own frequency band; the ocean waves are the spectrum'+(this.c>0.6?' · floating in empty space':''),'info')}},
  {name:'Brilliant Horizons',kind:'gl',fs:FS_HORIZON,rs0:0.7,rsMax:1,th:0.8,dwell:2.2,
   step(a){this.a=(this.a||0)+st.dt*(0.4+a.mid*0.6);this.b=(this.b||0)+st.dt*(0.5+a.bass*2+a.kick);
-    const eb=Math.floor(A.beats/16)+Math.floor(st.t/18);if(this.eb!==eb){this.eb=eb;this.e=Math.floor(hh(eb*2.1)*4);this.f=Math.floor(hh(eb*3.7)*4)}
+    const eb=Math.floor(VB.beats/16)+Math.floor(VB.t/18);if(this.eb!==eb){this.eb=eb;this.e=Math.floor(hh(eb*2.1)*4);this.f=Math.floor(hh(eb*3.7)*4)}
     if(S.names)label(18*DPR,26*DPR,'Brilliant Horizons · '+['water','fire','metal','wind'][this.e]+' · '+['clear sky','storm with lightning on the kicks','a rainbow (always opposite the sun)','aurora'][this.f]+' · the mountains are an equalizer','info')}}];
 
 /* ---------- Cloudscape (GPU): fly through real 3D clouds lit by the sun, moved by the wind ---------- */
@@ -6884,7 +6902,7 @@ void main(){
 }`;
 const FIRE_SCENE={name:'Fire & Smoke',kind:'gl',fs:FS_FIRE,rs0:0.7,rsMax:1,th:0.8,dwell:2,
   step(a){this.b=(this.b||0)+st.dt*(0.8+a.energy*1.2+a.kick*0.6);const tw=0.35*Math.sin(st.t*0.13)+0.25*Math.sin(st.t*0.31)+a.bass*0.3*Math.sign(Math.sin(st.t*0.13)||1);this.a=(this.a||0)+(tw-(this.a||0))*Math.min(1,st.dtReal*1.2);
-    const wb=Math.floor(A.beats/16)+Math.floor(st.t/20);if(this.wb!==wb){this.wb=wb;this.e=Math.floor(hh(wb*4.3)*4)}
+    const wb=Math.floor(VB.beats/16)+Math.floor(VB.t/20);if(this.wb!==wb){this.wb=wb;this.e=Math.floor(hh(wb*4.3)*4)}
     if(S.names)label(18*DPR,26*DPR,'Fire & smoke · '+['a clear night','rain, with lightning on the kicks','dawn','snow'][this.e||0]+' · the wind bends the flames and carries the smoke and embers · the bass makes the fire taller','info')}};
 
 
@@ -7827,9 +7845,9 @@ const SCENES=[
   {name:'Spin in Plasma',draw:spinPlasma,fb:{zoom:1.0,rot:0,trail:0.35},dwell:2},
   {name:'Health Laboratory',draw:bodyLabScene,fly:true,lab:true,calm:true,get noAuto(){return LAB.stay},fb:{zoom:1.0,rot:0,trail:0},dwell:3},
   ...(GLOK?[...GLSCENES,{name:'Möbius Flow',kind:'gl',fs:FS_MOBFLOW,rs0:0.8,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.b=(this.b||0)+st.dt*(0.25+a.bass*0.9+a.kick*0.5)*(S.timbre&&live?TB.tempo:1);this.a=0.35+0.25*Math.sin(st.t*0.05)+a.mid*0.3;this.c=0.55+0.15*Math.sin(st.t*0.03)+a.kick*0.06;this.d=[5,6,8,12][Math.floor(A.beats/32)%4];
+   step(a){this.b=(this.b||0)+st.dt*(0.25+a.bass*0.9+a.kick*0.5)*(S.timbre&&live?TB.tempo:1);this.a=0.35+0.25*Math.sin(st.t*0.05)+a.mid*0.3;this.c=0.55+0.15*Math.sin(st.t*0.03)+a.kick*0.06;this.d=[5,6,8,12][Math.floor(VB.beats/32)%4];
      if(S.names){label(18*DPR,26*DPR,'Möbius flow · z → (z − p)/(z − q): the pattern streams out of one point and spirals into another (a loxodromic Möbius map, as in the book \u201cIndra\u2019s Pearls\u201d)','info')}}},{name:'Holographic Universe',kind:'gl',fs:FS_HOLO,rs0:0.75,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.35+a.kick*0.2)*st.kdirS;this.b=0.35*Math.sin(st.t*0.07)+a.bass*0.15;this.c=0.5+0.5*Math.sin(st.t*0.045+(A.beats>>4));this.d=Math.sin(st.t*0.02)*0.3;
+   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.35+a.kick*0.2)*st.kdirS;this.b=0.35*Math.sin(st.t*0.07)+a.bass*0.15;this.c=0.5+0.5*Math.sin(st.t*0.045+(VB.beats>>4));this.d=Math.sin(st.t*0.02)*0.3;
      if(S.names){label(18*DPR,26*DPR,'Holographic universe · 9 glowing points send out light waves; with a reference wave they make this interference pattern (a hologram: every piece of it holds the whole shape)','info');label(18*DPR,48*DPR,'Dennis Gabor invented holography in 1947 · Pribram and Bohm proposed holographic models of mind and matter · the 1983 Gateway report describes the universe as a hologram','info')}}},{name:'Nature & Wonders',kind:'photo',col:'nature',dwell:1.5},{name:'Ancient & Esoteric',kind:'photo',col:'ancient',dwell:1.5},{name:'MilkDrop Classics',kind:'md'},{name:'Video Synth',kind:'hy'}]:[])
 ];
 if(GLOK)SCENES.push(...ETERNAL_SCENES,GEM_SCENE,WATER_SCENE,...NATURE2,...NATURE3,FIRE_SCENE,...EARTH_SCENES);
@@ -8464,7 +8482,7 @@ function labScene(c,a){
   c.save();c.globalCompositeOperation='source-over';c.globalAlpha=1;
   LAB.cam.t+=dt*LAB.speed*(0.45+mus*(a.energy*0.6+a.bass*0.45))*(FLY.speed||1);
   if(a.kick>0.9)LAB.pulse=1;LAB.pulse=Math.max(0,LAB.pulse-dt*2.2);
-  if(LAB.ext){}else if(LAB.auto===-1)labJourney();else if(LAB.auto>0&&A.beats!==LAB.lastBeat&&A.beats>0&&A.beats%LAB.auto===0){LAB.mol=(LAB.mol+1)%LAB_LIST.length;labSave();labUiSync()}LAB.lastBeat=A.beats;
+  if(LAB.ext){}else if(viewHeld()){}else if(LAB.auto===-1)labJourney();else if(LAB.auto>0&&A.beats!==LAB.lastBeat&&A.beats>0&&A.beats%LAB.auto===0){LAB.mol=(LAB.mol+1)%LAB_LIST.length;labSave();labUiSync()}LAB.lastBeat=A.beats;
   // camera: one of the views, or the auto tour that glides between them
   let v=LAB.ext?LAB.ext.view:LAB.view,camA;const t=LAB.cam.t;
   if(v===6){const bl=flyMode(LAB.tour,6),A0=labCamFor(LAB.tour.prev,S,t),B0=labCamFor(LAB.tour.mode,S,t);camA=[v3.lerp(A0[0],B0[0],bl),v3.lerp(A0[1],B0[1],bl),v3.norm(v3.lerp(A0[2],B0[2],bl))];v=bl>0.5?LAB.tour.mode:LAB.tour.prev}
@@ -9178,7 +9196,7 @@ function bodyPick(){const B=BODY,sysList=B.sys==='all'?BSYS.map((_,i)=>i):[BSYS.
 function bodyLabScene(c,a){BODY.rt=(BODY.rt||0)+Math.min(0.1,st.dtReal||0.016);
   if(BODY.view==='lab'){LAB.ext=null;labScene(c,a);return}
   const B=BODY;if(!B.t0){B.t0=st.t;B.capT=st.t;B.s=B.sys==='all'?0:Math.max(0,BSYS.findIndex(s=>s.k===B.sys));B.l=0;B.allView=B.view!=='zoom'&&B.sys==='all'}
-  const holdK=1/Math.max(0.2,LAB.speed||1);if(!B.paused&&st.t-B.t0>B.hold*holdK&&(!live||A.beats%4===0||st.t-B.t0>B.hold*holdK+2.5)){
+  const holdK=1/Math.max(0.2,LAB.speed||1);if(viewHeld())B.t0=Math.max(B.t0,st.t-B.hold*holdK*0.5);else if(!B.paused&&st.t-B.t0>B.hold*holdK&&(!live||A.beats%4===0||st.t-B.t0>B.hold*holdK+2.5)){
     try{if(!B.snap||B.snap.width!==W||B.snap.height!==H){B.snap=document.createElement('canvas');B.snap.width=W;B.snap.height=H}B.snap.getContext('2d').drawImage(c.canvas,0,0)}catch(_){}
     bodyPick();B.tr=st.t}
   const sys=BSYS[B.s],L=B.allView?BSYS.find(x=>x.k==='breathe').levels[0]:sys.levels[B.l],env=LAB_ENV[sys.env]||LAB_ENV.Filters;
@@ -9253,7 +9271,7 @@ function mzBuild(){
     const path=[];let c=[rings-1,sec-1];while(c){path.unshift(c);c=prev[c[0]+','+c[1]]}MZ.walls=walls;MZ.path=path;MZ.rings=rings;MZ.sec=sec}
 }
 function symMaze(c,a){
-  const g=Math.floor(A.beats/32)+Math.floor(st.t/30);if(g!==MZ.gen){MZ.gen=g;MZ.seed++;MZ.kind=g%2;MZ.t=0;mzBuild()}
+  const g=Math.floor(VB.beats/32)+Math.floor(VB.t/30);if(g!==MZ.gen){MZ.gen=g;MZ.seed++;MZ.kind=g%2;MZ.t=0;mzBuild()}
   MZ.t+=st.dtReal||0.016;const M=Math.min(W,H),cx=W/2,cy=H/2,grow=Math.min(1,MZ.t/5),rot=st.t*0.02*st.kdirS,bands=BANDV(a);
   c.lineCap='round';
   if(MZ.kind===0){const n=MZ.n,cs=M*0.46/n;   // 4 mirrored quarters
@@ -9530,12 +9548,12 @@ function reactA(){
 function jolt(s){
   st.kdir*=-1;for(let k=0;k<6;k++)Q4.ang[k]+=(Math.random()-0.5)*s*1.4;q4flip();
   hueOff=(hueOff+137.508*(s>0.9?2:1))%360;
-  st.sym=[5,8,13][Math.floor(Math.random()*3)];st.sarms=[2,3,5][Math.floor(Math.random()*3)];
-  if(s>0.85&&(BG.on||BG.user))bgNext();
-  if(s>0.85){hypNext();knotNext();hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0;tol.flash=0;hgNext();sky.pickHL=true}
+  const held=viewHeld();if(!held){st.sym=[5,8,13][Math.floor(Math.random()*3)];st.sarms=[2,3,5][Math.floor(Math.random()*3)]}
+  if(s>0.85&&(BG.on||BG.user)&&!held)bgNext();
+  if(s>0.85){if(!held){viewEvents();hgNext()}tol.flash=0;sky.pickHL=true}
   const sc=SCENES[S.scene];
   if(sc.kind==='gl'&&sc.b!==undefined)sc.b+=s*(sc.points?0.8:1.6);
-  if(sc.kind==='gl'&&sc.name==='Quantum Orbitals'&&s>0.9)orbSet(qo.pair+1);
+  if(sc.kind==='gl'&&sc.name==='Quantum Orbitals'&&s>0.9&&!held)orbSet(qo.pair+1);
   sky.camAz+=(Math.random()-0.5)*s*0.8;
   A.warp=Math.max(A.warp||0,s);
 }
@@ -10625,7 +10643,7 @@ function frame(now){
   try{fretPopFrame()}catch(e){}
   fxStep(dt);focusStep(dt);
   const speed=((live?0.7+A.energy*0.45+A.build*0.5+A.drop*0.8:1)+(S.hitfx?(A.warp||0)*2.5*S.react:0))*(S.timbre&&live?(0.55+0.45*TB.tempo)*(1.12-0.24*TB.flow):1);   // faster songs move faster; flowing music glides, choppy music snaps   // louder and building music moves faster
-  st.dtReal=dt;st.dt=dt*speed;st.t+=st.dt;st.kdirS+=(st.kdir-st.kdirS)*Math.min(1,dt*1.4);   // direction changes ease in, never snapif(dt>0)fps=fps*0.95+(1/dt)*0.05;
+  st.dtReal=dt;st.dt=dt*speed;st.t+=st.dt;if(!viewHeld())VB.t+=st.dt;st.kdirS+=(st.kdir-st.kdirS)*Math.min(1,dt*1.4);   // direction changes ease in, never snapif(dt>0)fps=fps*0.95+(1/dt)*0.05;
   const gwOn=GW.on&&SCENES[S.scene].name==='Gateway'&&actx;if(gwOn)binauralStart();else if(GW.bin)binauralStop();
   render();if(ART.capture)studioCaptureFrame();if(GLOK)glAdapt(SCENES[S.scene],dt);
   lightsFrame(now,dt);
@@ -10666,7 +10684,7 @@ try{if(localStorage.getItem('fibwave.pal')==='rnd'){palSel.value='rnd';S.palRand
 const LOCK_TYPES={
   golden:['Golden ratio and geometry',['Sunflower','Golden Spiral','Kaleido Bloom','Spiral Scope','Fib Tunnel','Golden Tunnel','Flower of Life','Sri Yantra','Yin-Yang & Bagua','Merkaba & Platonic Solids','Tree of Life','Symmetric Maze','Quasicrystal','Cymatics']],
   space:['Space and sky',['Solar System','Night Sky','Live Night Sky','Moon Phases','Starfield','Deep Space','Earth, Moon & Constellations','Terzan 5 · Star Cluster Flight',"Cat's Head Nebula · Flight",'Lion Nebula · Flight','Solar System & Local Stars · Flight','Nebula Flow','Particle Galaxy','Lunar Earthrise','Earth from Orbit','Eternal Voyage','Holographic Universe']],
-  math:['Higher dimensions and math',['Hypercube 4D','Tesseract','Hopf Fibration','Clifford Torus','Torus Knots','Strange Attractors','Harmonograph','Möbius Wave','Möbius Flow','Pendulum Wave','Quantum Orbitals','Quantum Interference']],
+  math:['Higher dimensions and math',['Hypercube 4D','Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Hopf Fibration','Clifford Torus','Torus Knots','Strange Attractors','Harmonograph','Möbius Wave','Möbius Flow','Pendulum Wave','Quantum Orbitals','Quantum Interference']],
   fractal:['Fractals',['Fractal Bloom','Julia Set','Mandelbrot Zoom','Burning Ship','Newton Fractal','Phoenix Fractal','Apollonian Gasket','Lyapunov Space','Mandelbox 3D']],
   body:['Body, mind and spirit',['Chakras','DNA Helix','Giza & Eye of Horus','Gateway','Earth Resonance','Entropy & Order','Song Mandala','Health Laboratory']],
   music:['EQ and music',['Harmonic Strings','Note Patterns','Cascade EQ','Retro LED EQ','Radial Echo EQ','Helix EQ','Mirror Lake EQ','Waterways EQ']],
@@ -10690,7 +10708,7 @@ function lockUi(){
     for(const k in LOCK_TYPES)if(SCENES.some(s=>lockType(s)===k))g.appendChild(new Option(LOCK_TYPES[k][0],k));
     el.append(g);
   }
-  el.options[1].text=lockHeld()?'Only '+SCENES[S.scene].name:'This visualization';el.value=LOCK.v;
+  el.options[1].text=lockHeld()?'Only '+SCENES[S.scene].name:'This visualization';el.value=LOCK.v;document.getElementById('lockView').hidden=!lockHeld();
 }
 function lockSave(){try{localStorage.setItem('fibwave.lock',JSON.stringify({v:LOCK.v,scene:SCENES[S.scene].name}))}catch(_){}}
 const lockText=()=>lockHeld()?'Locked: '+SCENES[S.scene].name:LOCK.v?'Locked to type: '+LOCK_TYPES[LOCK.v][0]:'Lock off';
@@ -10745,6 +10763,7 @@ setScene(0);
 try{const o=JSON.parse(localStorage.getItem('fibwave.lock')||'null');
   if(o&&(o.v==='scene'||LOCK_TYPES[o.v])){const i=SCENES.findIndex(s=>s.name===o.scene);if(i>=0){setScene(i);LOCK.v=o.v==='scene'?o.v:lockType(SCENES[i])}}}catch(_){}
 lockUi();
+document.getElementById('lockView').onclick=viewStep;
 document.getElementById('lockSel').onchange=e=>{setLock(e.target.value);e.target.blur()};
 const namesBox=document.getElementById('names');
 namesBox.onchange=()=>{S.names=namesBox.checked};
@@ -11020,7 +11039,7 @@ addEventListener('keydown',e=>{
   if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1;if(i<SCENES.length)setScene(i)}
   else if(k==='r'){randomNow()}
   else if(k==='['){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(-1);else goStep(-1)}
-  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else goStep(1)}
+  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else if(lockHeld())viewStep();else goStep(1)}
   else if(k==='k'){S.keyColor=!S.keyColor;document.getElementById('keycol').checked=S.keyColor;toast(S.keyColor?'Key colours on':'Key colours off')}
   else if(isLive()&&(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const st5=5*DEG*sky.fov/100;if(e.key==='ArrowLeft')sky.lookAz-=st5;if(e.key==='ArrowRight')sky.lookAz+=st5;if(e.key==='ArrowUp')sky.lookAlt=Math.min(1.55,sky.lookAlt+st5);if(e.key==='ArrowDown')sky.lookAlt=Math.max(-0.35,sky.lookAlt-st5)}
   else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;if(goStep(d))toast(SCENES[S.scene].name)}

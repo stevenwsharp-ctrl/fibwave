@@ -208,7 +208,7 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 - **Scene**, **Random**, **Auto** (change every N beats), **Order** (in order or random).
 - **Lock**: stay on one visualization or one type.
-  - **This visualization** holds the current scene, and the current preset in MilkDrop, Video Synth and the photo scenes. Auto, drops, big hits, Match style and Random cannot change it. **R** changes only the look.
+  - **This visualization** holds the current scene, and the current preset in MilkDrop, Video Synth and the photo scenes. Auto, drops, big hits, Match style and Random cannot change it. **R** changes only the look. The view inside the scene also stays (for example one view of Tesseract, one Clifford shape or one gemstone), for as long as you want. The colours and the movement still follow the music. Press **]** or **Next view** to see the next view; the lock stays on.
   - **One type** (for example Fractals, or Space and sky) lets scenes change, but only inside that type.
   - If you select a different scene yourself, the lock moves to that scene or its type. Fibwave remembers the lock.
 - **Palette**:

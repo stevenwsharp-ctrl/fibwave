@@ -20,8 +20,25 @@ const {chromium}=require(process.env.PLAYWRIGHT||'playwright');
   assert.equal(await name(),'Tesseract');
   // the preset is held too
   assert.equal(await ev(()=>{setScene(SCENES.findIndex(s=>s.kind==='md'));const o=presetNext;let n=0;presetNext=()=>n++;advance('beat');transitionHit(1);presetNext=o;return n}),0);
+  // the view inside each scene is held too: 10 minutes of beats, drops and big hits change nothing; unlocked, the views do change
+  const run=held=>p.evaluate(held=>{
+    // Cymatics d,e follow the note that plays, and Mandelbrot e is an iteration count: these are not view changes
+    const V=()=>{const s=SCENES[S.scene],i=x=>Number.isInteger(x)?x:null;return JSON.stringify({scene:s.name,modes:[HX,DN,CK,PV,PW,EQ,TS,PG,AH,HB].map(o=>o.mode),hyp:hyp.idx,knot:knot.j,hopf:hopfS.mode,fol:FOL.phase,att:att.k,orb:qo.pair,gw:GW.ch,hg:hg.k,dna:[DN.f,DN.sm],mob:MOB.k,maze:MZ.gen,sym:[st.sym,st.sarms,st.arms],lab:[LAB.mol,LAB.view,LAB.style],body:[BODY.s,BODY.l,BODY.allView],own:[...(['Cymatics','Mandelbrot Zoom'].includes(s.name)?[]:[i(s.d),i(s.e)]),s.gi,s.mi,s.k]})};
+    const raf=requestAnimationFrame;window.requestAnimationFrame=()=>0;const c=document.createElement('canvas').getContext('2d');c.canvas.width=W;c.canvas.height=H;for(const k of ['fill','stroke','fillRect','drawImage','fillText','clip'])c[k]=()=>{};   // no painting: only the logic runs
+    const bad=[],moved=[],err=[],slow=[];S.auto=8;
+    SCENES.forEach((s,i)=>{if(s.terzan||s.em||s.kind==='md'||s.kind==='hy'||s.kind==='photo'||s.broken)return;setLock('');setScene(i);if(held)setLock('scene');
+      let now=performance.now();const frame=()=>{st.dtReal=st.dt=0.1;st.t+=0.1;if(!viewHeld())VB.t+=0.1;try{if(s.draw&&s.kind!=='gl')s.draw(c,A);else if(s.step)s.step(A)}catch(e){err.push(s.name+': '+e.message)}};
+      const T0=performance.now();frame();frame();const v0=V();let ch=false;
+      for(let b=0;b<200&&!ch;b++){now+=500;st.t+=3;onBeat(now);if(held&&b%40===39){onDrop(now);jolt(1);advance('time')}frame();if(V()!==v0)ch=true}
+      (ch?moved:bad).push(s.name);if(performance.now()-T0>4000)slow.push(s.name+' '+Math.round(performance.now()-T0));if(held&&ch){const a=JSON.parse(v0),z=JSON.parse(V());err.push(s.name+' changed '+Object.keys(a).filter(k=>JSON.stringify(a[k])!==JSON.stringify(z[k])))}});
+    setLock('');S.auto=0;window.requestAnimationFrame=raf;return {n:bad.length+moved.length,still:bad.length,moved,slow,err:[...new Set(err)]}},held);
+  const held=await run(true);if(held.slow.length)console.log('slow:',held.slow.join(', '));assert.deepEqual(held.err,[]);assert.deepEqual(held.moved,[]);assert(held.n>85,'scenes '+held.n);
+  // Next view works while the lock stays on
+  for(const [n,o] of [['Tesseract','TS'],['Higgs Boson','HB'],['Amplituhedron','AH'],['Positive Grassmannian','PG']]){
+    const r=await p.evaluate(([n,o])=>{const q={TS,HB,AH,PG}[o],s=SCENES.find(x=>x.name===n),c=document.createElement('canvas').getContext('2d');c.canvas.width=W;c.canvas.height=H;setScene(SCENES.indexOf(s));setLock('scene');s.draw(c,A);const a=q.mode;viewStep();s.draw(c,A);const b=q.mode;for(let i=0;i<600;i++){st.dtReal=0.1;s.draw(c,A)}const e=q.mode;setLock('');return [a,b,e,document.getElementById('lockView').hidden]},[n,o]);
+    assert.notEqual(r[0],r[1],n);assert.equal(r[1],r[2],n);assert.equal(r[3],true)}
   // your own selection moves the lock; the lock is still there after a reload
-  await go('Julia Set');assert.equal(await ev(()=>LOCK.v+document.getElementById('lockSel').selectedOptions[0].text),'sceneOnly Julia Set');
+  await ev(()=>setLock('scene'));await go('Julia Set');assert.equal(await ev(()=>LOCK.v+document.getElementById('lockSel').selectedOptions[0].text),'sceneOnly Julia Set');
   await open();assert.equal(await name(),'Julia Set');assert.equal(await ev(()=>LOCK.v),'scene');
   await p.keyboard.press('Shift+L');assert.equal(await ev(()=>LOCK.v),'');
   // one type: scenes change, but only inside the type
