@@ -4,7 +4,7 @@
 
 **Live site:** https://stevenwsharp-ctrl.github.io/fibwave/
 
-- 104 scenes and 17 colour palettes, plus a Health Laboratory with 18 molecules of the body
+- 107 scenes and 17 colour palettes, plus a Health Laboratory with 18 molecules of the body
 - No install, no account, no server: it runs in your browser
 - Works on a laptop, on a 4K TV, and (with the microphone) on a phone
 
@@ -190,6 +190,7 @@ If you drag the pop-out window from one screen to another, Auto mode sets itself
 | **A** | Auto-change speed |
 | **P** | Next palette |
 | **L** | Names (explanations on screen) on / off |
+| **Shift + L** | Lock this visualization / unlock |
 | **K** | Key colours on / off |
 | **G** | Film look on / off (grain, colour fringes) |
 | **Z** | Next colour look (Cinema, Film print, Bleach bypass, Neon noir, Classic) |
@@ -206,6 +207,10 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 ### Control panel
 
 - **Scene**, **Random**, **Auto** (change every N beats), **Order** (in order or random).
+- **Lock**: stay on one visualization or one type.
+  - **This visualization** holds the current scene, and the current preset in MilkDrop, Video Synth and the photo scenes. Auto, drops, big hits, Match style and Random cannot change it. **R** changes only the look. The view inside the scene also stays (for example one view of Tesseract, one Clifford shape or one gemstone), for as long as you want. The colours and the movement still follow the music. Press **]** or **Next view** to see the next view; the lock stays on.
+  - **One type** (for example Fractals, or Space and sky) lets scenes change, but only inside that type.
+  - If you select a different scene yourself, the lock moves to that scene or its type. Fibwave remembers the lock.
 - **Palette**:
   - **🌈 Living Rainbow** follows the sound.
   - **🎲 Random** gives a new palette for each scene.
@@ -229,7 +234,7 @@ In **DNA Helix**, **Chakras**, **Merkaba & Platonic Solids** and **Helix EQ**: d
 
 ---
 
-## Scenes (104)
+## Scenes (107)
 
 **Golden ratio and geometry:** Sunflower · Golden Spiral · Kaleido Bloom · Spiral Scope · Fib Tunnel · Golden Tunnel · Flower of Life · Sri Yantra · Yin-Yang & Bagua · Merkaba & Platonic Solids · Tree of Life · Symmetric Maze · Quasicrystal · Cymatics
 
@@ -256,7 +261,7 @@ Select a constellation, compare it with a second one, change the speed of time, 
 
 **Solar System & Local Stars:** **V** or **Page Up/Down** steps through three scales: planets (AU), nearby stars (light-years) and the Milky Way (thousands of light-years). Planets move on real orbits from the JPL Keplerian elements (accurate 1800–2050, held fixed outside that span), with the Moon, the Galilean moons in their 1:2:4 resonance, Titan, Halley's Comet (tail away from the Sun), the asteroid belt with Kirkwood gaps, the Jupiter Trojans 60° ahead of and behind Jupiter, plutinos in 3:2 resonance with Neptune and the classical Kuiper belt. Earth's tilted axis keeps its direction in space, which makes the seasons. The Milky Way band in the background is in its true place. Nearby stars move on straight lines from approximate J2000 positions, proper motions and radial velocities, with the galactic plane level, the Oort cloud, the tilted plane of the planets, and the Sun's motion. The HUD gives each star's closest approach (for example Gliese 710 passes through the Oort cloud in about 1.3 million years). On the Milky Way map, stars turn at about 230 km/s, the illustrative spiral pattern and bar turn slower, the Sun orbits in about 220 million years and bobs through the disk, and Terzan 5, the Carina Nebula and NGC 2392 sit at their real positions. Display sizes are enlarged. See [NASA planet facts](https://science.nasa.gov/solar-system/planets/), [JPL approximate planet positions](https://ssd.jpl.nasa.gov/planets/approx_pos.html) and [OpenStax Astronomy, Appendix I: The Nearest Stars](https://openstax.org/books/astronomy-2e/pages/i-the-nearest-stars).
 
-**Higher dimensions and mathematics:** Hypercube 4D · Tesseract (4 modes: turn inside out, fold from the 3D net, 3D slices, field of tesseracts) · Hopf Fibration · Clifford Torus · Torus Knots · Strange Attractors · Harmonograph · Möbius Wave · Möbius Flow · Pendulum Wave · Quantum Orbitals · Quantum Interference
+**Higher dimensions and mathematics:** Hypercube 4D · Tesseract (4 modes: turn inside out, fold from the 3D net, 3D slices, field of tesseracts) · Positive Grassmannian (4 modes: plabic tiling, on-shell diagram, flow in the octahedron, pentagram tunnel) · Amplituhedron (3 modes: jewel, BCFW cells in 4D, one-loop lines) · Higgs Boson (4 modes: field and symmetry breaking, collision at the LHC, how the field gives mass, discovery peak at 125 GeV) · Hopf Fibration · Clifford Torus · Torus Knots · Strange Attractors · Harmonograph · Möbius Wave · Möbius Flow · Pendulum Wave · Quantum Orbitals · Quantum Interference
 
 **Fractals:** Fractal Bloom · Julia Set · Mandelbrot Zoom · Burning Ship · Newton Fractal · Phoenix Fractal · Apollonian Gasket · Lyapunov Space · Mandelbox 3D
 

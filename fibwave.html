@@ -355,7 +355,7 @@ body:not(.locked) #showUi{display:none}
       <button class="src primary" id="srcOffline"><b>Save an offline copy</b><span>For camping or travel. While you have internet, this downloads one file (about 5–10 MB) with MilkDrop, the video synth, the full star catalog and the fonts inside. That file works with no internet.</span></button>
     </div>
     <input type="file" id="fileIn" accept="audio/*" multiple hidden>
-    <div class="keys"><kbd>1</kbd>–<kbd>0</kbd> scene · <kbd>Space</kbd> next · <kbd>[</kbd> <kbd>]</kbd> previous/next (presets in MilkDrop) · <kbd>G</kbd> film look · <kbd>I</kbd> hit FX · <kbd>J</kbd> test a big hit · <kbd>B</kbd> photo backdrop · <kbd>U</kbd> music focus · <kbd>K</kbd> key colours · drag photos onto the window to add them to the photo scenes · <kbd>R</kbd> random · <kbd>O</kbd> random order · <kbd>P</kbd> palette · <kbd>L</kbd> names · <kbd>A</kbd> auto-change · <kbd>W</kbd> pop-out window · <kbd>←</kbd> <kbd>→</kbd> scene · <kbd>↑</kbd> <kbd>↓</kbd> colours · <kbd>Y</kbd> photo spin · <kbd>F</kbd> full screen · <kbd>T</kbd> TV mode · <kbd>C</kbd> cast help · <kbd>H</kbd> or double-click: hide controls</div>
+    <div class="keys"><kbd>1</kbd>–<kbd>0</kbd> scene · <kbd>Space</kbd> next · <kbd>[</kbd> <kbd>]</kbd> previous/next (presets in MilkDrop) · <kbd>G</kbd> film look · <kbd>I</kbd> hit FX · <kbd>J</kbd> test a big hit · <kbd>B</kbd> photo backdrop · <kbd>U</kbd> music focus · <kbd>K</kbd> key colours · drag photos onto the window to add them to the photo scenes · <kbd>R</kbd> random · <kbd>O</kbd> random order · <kbd>P</kbd> palette · <kbd>L</kbd> names · <kbd>Shift</kbd>+<kbd>L</kbd> lock this visualization · <kbd>A</kbd> auto-change · <kbd>W</kbd> pop-out window · <kbd>←</kbd> <kbd>→</kbd> scene · <kbd>↑</kbd> <kbd>↓</kbd> colours · <kbd>Y</kbd> photo spin · <kbd>F</kbd> full screen · <kbd>T</kbd> TV mode · <kbd>C</kbd> cast help · <kbd>H</kbd> or double-click: hide controls</div>
   </div>
 </div>
 
@@ -436,6 +436,8 @@ body:not(.locked) #showUi{display:none}
   </div>
   <div class="grp">
     <label class="ctl" for="scene">Scene <select id="scene"></select></label>
+    <label class="ctl" for="lockSel" title="Stay on one visualization, or on one type. Auto, drops, Match style and Random obey the lock (Shift + L)">🔒 Lock <select id="lockSel"><option value="">Off</option></select></label>
+    <button class="btn" id="lockView" title="Show the next view of this visualization. The lock stays on ( ] )" hidden>Next view</button>
     <button class="btn" id="bRnd">Random</button>
     <label class="chk" for="names"><input type="checkbox" id="names"> Names</label>
     <label class="chk" for="verseChk" title="Show Bible verses (KJV) in Mirror Lake EQ and Eternal Voyage"><input type="checkbox" id="verseChk" checked> Verses</label>
@@ -715,8 +717,11 @@ function stopSource(){
 }
 function started(label){
   srcLabel=label;live=true;hideStart();
-  if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{});
+  keepAwake();
 }
+// keep the screen on; the browser drops this when the tab is hidden, so ask again when it comes back
+function keepAwake(){if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)keepAwake()});
 /* Chrome puts its "sharing to this tab" bar on the tab that RECEIVES the shared sound. So a small helper window receives it,
    and passes the sound to Fibwave: the visuals tab never gets the bar. Keep the helper open (it can sit on the Mac screen or be minimised). */
 let CAPW=null;
@@ -1145,20 +1150,22 @@ function onBeat(now){
   }
   A.pulse=Math.max(A.pulse,1);A.beats++;
   hueOff=S.keyColor&&A.tonal>0.45?keyHueDisp+[0,30,-30,60][A.beats%4]:(hueOff+137.508)%360;
-  st.sym=[5,8,13][Math.floor(A.beats/8)%3];
-  st.sarms=[2,3,5][Math.floor(A.beats/8)%3];
-  st.arms=Math.floor(A.beats/21)%2+1;
+  if(!viewHeld())st.sym=[5,8,13][Math.floor(A.beats/8)%3];
+  if(!viewHeld())st.sarms=[2,3,5][Math.floor(A.beats/8)%3];
+  if(!viewHeld()){VB.beats++;st.arms=Math.floor(A.beats/21)%2+1}
   if(A.beats%13===0)st.kdir*=-1;
   if(A.beats%8===0)sky.pickHL=true;
   if(A.beats%6===0&&meteors.length<3)spawnMeteor();
   if(A.beats%34===0)ds.wantPlanet=true;
   st.sceneBeats=(st.sceneBeats||0)+1;
+  if(!viewHeld()){
   if(A.beats%16===0){hypNext();knotNext()}
   if(A.beats%8===0){hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0}
   if(A.beats%16===0)tol.flash=0;
   if(A.beats%32===0&&SCENES[S.scene].name==='Strange Attractors')attNext();
   if(A.beats%32===0&&SCENES[S.scene].name==='Quantum Orbitals')orbSet(qo.pair+1+Math.floor(Math.random()*3));
   if(A.beats%16===0&&SCENES[S.scene].name==='Gateway')gwNext();
+  }
   if(A.beats%64===0&&SCENES[S.scene].name==='Entropy & Order')entReverse();
   // cut on the first beat of a bar (like an editor cutting on the downbeat); hold longer in quiet sections
   const hold=S.auto*(SCENES[S.scene].dwell||1)*(A.section==='CALM'||A.section==='BREAK'?1.4:A.section==='DROP'?0.75:1);
@@ -1166,10 +1173,22 @@ function onBeat(now){
   window.dispatchEvent(new CustomEvent('fibwave:beat',{detail:{bpm:A.bpm,bass:A.bass,mid:A.mid,treb:A.treb,energy:A.energy,section:A.section,key:NOTE[A.keyRoot]+(A.keyMinor?'m':''),color:col(0,60,1),scene:SCENES[S.scene].name}}));
 }
 let snareN=0;
+// the view clock: views, presets and shapes inside a scene follow VB, not A.beats. While "This visualization" is locked it stops, so nothing switches.
+const VB={beats:0,t:0};
+function viewHeld(){return lockHeld()}
+function viewEvents(){hypNext();knotNext();hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0}
+function viewStep(){                                      // you ask for the next view while the lock stays on
+  const k=sceneKind(),n=SCENES[S.scene].name;
+  if(k==='md'||k==='hy'||k==='photo'){presetNext(1);return}
+  VB.beats+=48;st.sym=[5,8,13][Math.floor(VB.beats/8+1)%3];st.sarms=[2,3,5][Math.floor(VB.beats/8+1)%3];viewEvents();hgNext(true);
+  if(n==='Strange Attractors')attNext();if(n==='Quantum Orbitals')orbSet(qo.pair+1);if(n==='Gateway')gwNext();if(n==='Mandelbrot Zoom'){const z=SCENES[S.scene];z.k=((z.k||0)+1)%MB_SPOTS.length;z.z=0;z.dir=1}
+  if(n==='Health Laboratory'){if(BODY.view==='lab')document.getElementById('labNext').click();else bodyPick()}
+  toast('Next view · still locked');
+}
 function onSnare(){snareN++;if(snareN%16===0)st.kdir*=-1;if(snareN%4===0)q4flip()}
 function onDrop(now){
   lv.lastDrop=now;A.drop=1;A.pulse=1.6;hueOff=(hueOff+180)%360;FX.lastJolt=now;if(S.hitfx)transitionHit(1.3);
-  hypNext();knotNext();tol.flash=0;entReverse();if(SCENES[S.scene].name==='Strange Attractors')attNext();if(SCENES[S.scene].name==='Quantum Orbitals')orbSet(Math.floor(Math.random()*ORB_PAIRS.length));
+  tol.flash=0;entReverse();if(!viewHeld()){hypNext();knotNext();if(SCENES[S.scene].name==='Strange Attractors')attNext();if(SCENES[S.scene].name==='Quantum Orbitals')orbSet(Math.floor(Math.random()*ORB_PAIRS.length))}
   if(S.auto&&!SCENES[S.scene].noAuto&&performance.now()-lastSceneChange>6000*(SCENES[S.scene].dwell||1))advance('drop');
   window.dispatchEvent(new CustomEvent('fibwave:drop',{detail:{energy:A.energy}}));
 }
@@ -2057,7 +2076,7 @@ const QUANTUM_SCENES=[
    step(a){
      const kT=A.tonal>0.35?9+A.note*1.1:12+A.cent*12;this.k=(this.k||kT)+(kT-(this.k||kT))*Math.min(1,st.dt*2);
      this.a=(this.a||0)+st.dt*(3+a.bass*9+a.kick*6);this.b=(this.b||0)+st.dt*(0.05+a.mid*0.2)*st.kdirS;this.c=this.k;
-     this.d=[3,5,8,13][Math.floor(A.beats/16)%4];
+     this.d=[3,5,8,13][Math.floor(VB.beats/16)%4];
      if(S.names)label(18*DPR,26*DPR,this.d+' wave sources · wavelength follows the note '+NOTE[A.note]+' · bright bands = waves in phase','info');
    }}
 ];
@@ -2656,8 +2675,8 @@ function camP(C,p){const d=v3.sub(p,C.pos),Z=v3.dot(d,C.f);if(Z<0.04)return null
 const sstep=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const hh=i=>{const x=Math.sin(i*12.9898+78.233)*43758.5453;return x-Math.floor(x)};
 // change the vantage point every 16 beats (or 15 s with no beat)
-function flyMode(o,n){const b=Math.floor(A.beats/16);if(o.mb===undefined){o.mb=b;o.mode=0;o.prev=0;o.mt=1;o.mT=0}
-  const dr=st.dtReal||0.016;o.mT+=dr;if(b!==o.mb||o.mT>15){o.mb=b;o.mT=0;o.prev=o.mode;o.mode=(o.mode+1)%n;o.mt=0}
+function flyMode(o,n){const b=Math.floor(VB.beats/16);if(o.mb===undefined){o.mb=b;o.mode=0;o.prev=0;o.mt=1;o.mT=0}
+  const dr=st.dtReal||0.016;if(!viewHeld())o.mT+=dr;if(b!==o.mb||o.mT>15){o.mb=b;o.mT=0;o.prev=o.mode;o.mode=(o.mode+1)%n;o.mt=0}
   o.mt=Math.min(1,o.mt+dr/2.5);return sstep(o.mt)}
 
 /* DNA: a real B-form double helix – 10.5 base pairs per turn, 0.34 nm apart, a major and a minor groove */
@@ -2684,8 +2703,8 @@ function dnaCam(m,zc,F,pace){
 }
 function dnaFly(c,a){
   flyStep();const bl=flyMode(DN,5),pace=flyPace(DN);
-  const fb=Math.floor(A.beats/32)+Math.floor(st.t/30);if(DN.fk!==fb){DN.fk=fb;DN.fp=DN.f;DN.f=(DN.f+1)%3;DN.fb=0}DN.fb=Math.min(1,DN.fb+st.dtReal/4);   // the form changes every 32 beats
-  const sb=Math.floor(A.beats/16)+Math.floor(st.t/14);if(DN.sb!==sb){DN.sb=sb;DN.sm=Math.floor(hh(sb*1.3)*4);if(DN.sm===3)DN.sk=0}           // solid / ghost / ebb / sketch
+  const fb=Math.floor(VB.beats/32)+Math.floor(VB.t/30);if(DN.fk!==fb){DN.fk=fb;DN.fp=DN.f;DN.f=(DN.f+1)%3;DN.fb=0}DN.fb=Math.min(1,DN.fb+st.dtReal/4);   // the form changes every 32 beats
+  const sb=Math.floor(VB.beats/16)+Math.floor(VB.t/14);if(DN.sb!==sb){DN.sb=sb;DN.sm=Math.floor(hh(sb*1.3)*4);if(DN.sm===3)DN.sk=0}           // solid / ghost / ebb / sketch
   DN.sk=Math.min(1,DN.sk+st.dtReal/7);DN.zp+=st.dtReal*0.6*pace;
   const solid=DN.sm===0?1:DN.sm===1?0.35:DN.sm===2?0.5+0.5*Math.sin(st.t*0.8*pace):0.6,sketch=DN.sm===3;
   const F=dnaForm();DN.s+=st.dt*(DN.mode===0||DN.mode===4?2:4.5)*(0.6+a.bass*1.4+a.kick*0.5)*pace*FLY.speed;
@@ -2925,7 +2944,7 @@ function gwNext(){GW.ch=(GW.ch+1)%GWC.length;GW.chT=0;GW.boxes=[]}
 const gwP=Array.from({length:140},(_,i)=>({L:0.35+0.65*((i*0.618)%1),u:Math.random(),side:i%2}));
 function gateway(c,a){
   const cx=W/2,cy=H*0.5,S0=Math.min(W,H)*0.46,now=performance.now()/1000,ch=GW.ch;
-  GW.chT+=st.dt;if(!(A.bpm>0)&&GW.chT>22)gwNext();          // with no beat, a new chapter every 22 s
+  GW.chT+=st.dt;if(!(A.bpm>0)&&GW.chT>22&&!viewHeld())gwNext();          // with no beat, a new chapter every 22 s
   const pr=clamp(GW.chT/12,0,1);
   const br=0.5-0.5*Math.cos(now*TAU/11);                     // resonant breathing pacer (about 5.5 s in, 5.5 s out)
   const em=k=>ch===k?1:0.45;                                  // the element of this chapter is brighter
@@ -3030,7 +3049,7 @@ function attractors(c,a){
 }
 const HARM=[[1,2,'octave'],[2,3,'perfect fifth'],[3,4,'perfect fourth'],[4,5,'major third'],[5,6,'minor third'],[3,5,'major sixth'],[5,8,'Fibonacci 5:8 (near φ)'],[8,13,'Fibonacci 8:13']];
 const hg={t:0,k:1,ph:[0,0,0,0],pts:[]};
-function hgNext(){hg.k=(hg.k+1+Math.floor(Math.random()*3))%HARM.length;hg.t=0;hg.pts=[];hg.ph=[Math.random()*TAU,Math.random()*TAU,Math.random()*TAU,Math.random()*TAU]}
+function hgNext(force){hg.t=0;hg.pts=[];if(viewHeld()&&!force)return;hg.k=(hg.k+1+Math.floor(Math.random()*3))%HARM.length;hg.ph=[Math.random()*TAU,Math.random()*TAU,Math.random()*TAU,Math.random()*TAU]}
 function harmonograph(c,a){
   const [p,q,name]=HARM[hg.k],w=2.2,d=0.012,R=Math.min(W,H)*0.22,cx=W/2,cy=H/2;
   const steps=Math.round(40+a.energy*60);
@@ -3120,7 +3139,7 @@ const SCI_SCENES=[
      this.a=r*Math.cos(this.th);this.b=r*Math.sin(this.th);const z=1.45-a.kick*0.08-a.drop*0.25;this.c=(this.c||z)+(z-(this.c||z))*Math.min(1,st.dt*6);this.d=st.t*0.02*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Julia set · z → z² + c with c = '+this.a.toFixed(3)+(this.b>=0?' + ':' − ')+Math.abs(this.b).toFixed(3)+'i','info')}},
   {name:'Quasicrystal',kind:'gl',fs:FS_QUASI,rs0:0.8,rsMax:1,th:0.8,dwell:1.2,
-   step(a){this.a=(this.a||0)+st.dt*(1+a.bass*3+a.kick*2);this.b=(this.b||0)+st.dt*0.02*st.kdirS;this.c=0;this.d=[5,7,8,12][Math.floor(A.beats/16)%4];
+   step(a){this.a=(this.a||0)+st.dt*(1+a.bass*3+a.kick*2);this.b=(this.b||0)+st.dt*0.02*st.kdirS;this.c=0;this.d=[5,7,8,12][Math.floor(VB.beats/16)%4];
      if(S.names)label(18*DPR,26*DPR,this.d+' plane waves add up to an order that never repeats (like Penrose tiles and real quasicrystals)','info')}}
 ];
 GLSCENES.push(...SCI_SCENES);
@@ -3250,7 +3269,7 @@ const FRACTAL_SCENES=[
      const deep=Math.log(3/0.00022);                        // zoom from the whole set down to a scale of 0.0002
      this.z+=st.dt*(0.09+a.bass*0.16+a.build*0.2)*this.dir*(this.dir<0?4:1);
      if(this.z>=deep){this.z=deep;this.dir=-1}
-     if(this.z<=0&&this.dir<0){this.z=0;this.dir=1;this.k=(this.k+1)%MB_SPOTS.length}
+     if(this.z<=0&&this.dir<0){this.z=0;this.dir=1;if(!viewHeld())this.k=(this.k+1)%MB_SPOTS.length}   // locked: zoom into the same place again
      const sp=MB_SPOTS[this.k],sc=3*Math.exp(-this.z),f=clamp(this.z/2.2,0,1);
      this.a=-0.6+(sp[1]+0.6)*f;this.b=sp[2]*f;this.c=sc/(1+a.kick*0.02);this.d=st.t*0.02*st.kdirS;
      this.e=Math.round(110+this.z*30);this.f=(this.f||0)+st.dt*(0.01+a.mid*0.05);
@@ -3260,7 +3279,7 @@ const FRACTAL_SCENES=[
      this.a=-0.45+(-1.762+0.45)*t;this.b=-0.5+(-0.028+0.5)*t;this.c=zz*(1-a.kick*0.03);this.d=(this.d||0)+st.dt*0.01;
      if(S.names)label(18*DPR,26*DPR,'Burning Ship fractal · z → (|x| + i|y|)² + c · the "ship" sails at c ≈ −1.76 − 0.03i','info')}},
   {name:'Newton Fractal',kind:'gl',fs:FS_NEWTON,rs0:0.75,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.a=1+0.35*Math.sin(st.t*0.11)+a.bass*0.25+a.drop*0.3;this.b=[3,4,5,6,3,5][Math.floor(A.beats/32)%6];this.c=2.4-a.kick*0.08;this.d=(this.d||0)+st.dt*(0.02+a.mid*0.05)*st.kdirS;
+   step(a){this.a=1+0.35*Math.sin(st.t*0.11)+a.bass*0.25+a.drop*0.3;this.b=[3,4,5,6,3,5][Math.floor(VB.beats/32)%6];this.c=2.4-a.kick*0.08;this.d=(this.d||0)+st.dt*(0.02+a.mid*0.05)*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Newton fractal · Newton’s method finds the '+this.b+' roots of z^'+this.b+' = 1; each colour is the root a starting point flows to (step size '+this.a.toFixed(2)+')','info')}},
   {name:'Phoenix Fractal',kind:'gl',fs:FS_PHOENIX,rs0:0.75,rsMax:1,th:0.8,dwell:1.5,
    step(a){this.a=0.5667+0.02*Math.sin(st.t*0.13)+a.bass*0.01;this.b=-0.5+0.06*Math.sin(st.t*0.09)+a.mid*0.03;this.c=1.55-a.kick*0.05;this.d=(this.d||0)+st.dt*0.01;
@@ -3269,7 +3288,7 @@ const FRACTAL_SCENES=[
    step(a){this.a=1.15+0.15*Math.sin(st.t*0.05)+a.bass*0.05;this.b=(this.b||0)+st.dt*(0.01+a.mid*0.03);this.c=1.6+0.4*Math.sin(st.t*0.03)-a.kick*0.05;this.d=(this.d||0)+st.dt*0.02*st.kdirS;
      if(S.names)label(18*DPR,26*DPR,'Apollonian gasket · circles packed inside circles forever, made by circle inversion (Apollonius of Perga, about 200 BCE)','info')}},
   {name:'Lyapunov Space',kind:'gl',fs:FS_LYAP,rs0:0.6,rsMax:1,th:0.8,dwell:1.5,
-   step(a){const q=LY_SEQ[Math.floor(A.beats/32)%LY_SEQ.length];this.d=q[1];this.e=q[2];
+   step(a){const q=LY_SEQ[Math.floor(VB.beats/32)%LY_SEQ.length];this.d=q[1];this.e=q[2];
      const t=st.t*0.02;this.a=3.0+0.35*Math.sin(t)+a.bass*0.02;this.b=3.3+0.3*Math.cos(t*0.8);this.c=0.9-0.25*Math.sin(t*0.6)-a.kick*0.02;this.f=(this.f||0)+st.dt*0.01;
      if(S.names)label(18*DPR,26*DPR,'Lyapunov fractal · the population formula x → r·x(1−x), with r switching '+q[0]+' · gold = order (stable), blue = chaos','info')}},
   {name:'Mandelbox 3D',kind:'gl',fs:FS_MBOX,rs0:0.42,rsMax:0.7,th:0.85,dwell:1.8,
@@ -3401,9 +3420,9 @@ function presetNext(dir){
 }
 
 /* ---------- random: the whole collection ---------- */
-function pickRandomScene(){
+function pickRandomScene(auto){
   const pool=[];
-  SCENES.forEach((s,i)=>{if(s.broken||s.noRandom||i===S.scene)return;if(s.kind==='md'&&MD.failed)return;if(s.kind==='hy'&&HY.failed)return;if(s.kind==='photo'){const C=phSlot(s.col||'nasa');if(C.failed&&!C.pool.length)return}
+  SCENES.forEach((s,i)=>{if(s.broken||s.noRandom||i===S.scene||!lockAllows(s,auto))return;if(s.kind==='md'&&MD.failed)return;if(s.kind==='hy'&&HY.failed)return;if(s.kind==='photo'){const C=phSlot(s.col||'nasa');if(C.failed&&!C.pool.length)return}
     let w=s.kind==='md'?4:s.kind==='photo'?(s.col&&s.col!=='nasa'?2:3):s.kind==='hy'?2:1;
     if(S.styleMatch&&STY.cur&&STYLES[STY.cur].scenes.includes(s.name))w*=5;      // favour scenes that suit the style
     for(let k=0;k<w;k++)pool.push(i)});
@@ -3416,8 +3435,8 @@ function randomizeLook(){
   S.film=Math.random()<0.85;document.getElementById('film').checked=S.film;
   st.kdirS=Math.random()<0.5?-1:1;
 }
-function goRandom(withLook){
-  const i=pickRandomScene();setScene(i);
+function goRandom(withLook,auto){
+  const i=pickRandomScene(auto);setScene(i);
   if(!BG.user)bgSet(GLOK&&bgAllowed()&&Math.random()<0.45);
   if(BG.on&&Math.random()<0.6)bgNext();
   if(SCENES[i].kind==='md'&&MD.vis)mdLoad(Math.floor(Math.random()*MD.names.length));
@@ -3427,13 +3446,14 @@ function goRandom(withLook){
 }
 // what happens on auto-change (beats), on a drop, or after a long quiet time
 function advance(reason){
+  if(lockHeld()){lastSceneChange=performance.now();if(S.palRandom)palRandomPick();return}   // locked: only a random palette may change
   const k=sceneKind();
   if(k==='md'||k==='hy'||k==='photo'){
-    if(S.random&&Math.random()<0.45){goRandom(reason==='drop'||Math.random()<0.5);return}
+    if(S.random&&Math.random()<0.45){goRandom(reason==='drop'||Math.random()<0.5,true);return}
     presetNext(1);lastSceneChange=performance.now();return;
   }
-  if(S.random){goRandom(reason==='drop'||Math.random()<0.4);return}
-  setScene(nextScene());
+  if(S.random){goRandom(reason==='drop'||Math.random()<0.4,true);return}
+  setScene(nextScene(true));
 }
 function preloadExtras(){if(GLOK&&!MD.vis)setTimeout(()=>{mdInit();hyInit();photoInit('nasa')},1200)}
 
@@ -5367,6 +5387,290 @@ function tesseract(c,a){
   c.restore();
 }
 
+/* =====================================================================
+   POSITIVE GEOMETRY: the positive Grassmannian and the amplituhedron
+   Gr≥0(k,n) = k-planes in n-space whose ordered k×k minors (Plücker coordinates) are all ≥ 0.
+   The mathematics below is computed, not drawn by hand; tests/positive-geometry.test.cjs checks it.
+   ===================================================================== */
+/* ---------- plabic tilings: a maximal weakly separated collection of k-subsets of {1..n} (Oh, Postnikov, Speyer).
+   Each subset I sits at the sum of its corners of a regular n-gon. Subsets are bit masks. ---------- */
+const PG={a:0,q:null,strand:0,pts:null,poly:null,ph:0,gen:0,seen:-1};
+const pgBits=(m,n)=>{const o=[];for(let i=0;i<n;i++)if(m>>i&1)o.push(i);return o};
+function pgSep(I,J,n){const a=I&~J,b=J&~I;let first=0,last=0,ch=0;for(let i=0;i<n;i++){const s=a>>i&1?1:b>>i&1?2:0;if(!s)continue;if(!first)first=s;else if(s!==last)ch++;last=s}if(last!==first)ch++;return ch<=2}
+function pgCluster(k,n){                                 // boundary intervals first, then a random greedy fill: always k(n−k)+1 subsets (purity theorem)
+  const C=[];for(let j=0;j<n;j++){let m=0;for(let i=0;i<k;i++)m|=1<<((j+i)%n);C.push(m)}
+  const all=[];for(let m=0;m<1<<n;m++)if(pgBits(m,n).length===k)all.push(m);
+  for(let i=all.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}
+  for(const m of all)if(!C.includes(m)&&C.every(x=>pgSep(x,m,n)))C.push(m);
+  return C;
+}
+function pgMoves(C,k,n){                                 // square moves Sac → Sbd: the Plücker relation p(ac)·p(bd) = p(ab)·p(cd) + p(ad)·p(bc)
+  const has=new Set(C),out=[];
+  for(const m of C){const e=pgBits(m,n),o=pgBits(~m&((1<<n)-1),n);
+    for(let x=0;x<e.length;x++)for(let y=x+1;y<e.length;y++){const a=e[x],c=e[y],S0=m&~(1<<a)&~(1<<c);
+      for(const b of o)if(b>a&&b<c)for(const d of o)if(d>c||d<a){const q=(i,j)=>has.has(S0|1<<i|1<<j);if(q(a,b)&&q(b,c)&&q(c,d)&&q(d,a))out.push([m,S0|1<<b|1<<d])}}}
+  return out;
+}
+function pgTiles(C,k,n){                                 // white tiles share k−1 numbers, black tiles share k+1
+  const w=new Map(),b=new Map(),add=(M,key,x,m)=>{if(!M.has(key))M.set(key,[]);M.get(key).push([x,m])},T=[];
+  for(const m of C)for(let i=0;i<n;i++)if(m>>i&1)add(w,m&~(1<<i),i,m);else add(b,m|1<<i,i,m);
+  for(const [M,t] of [[w,0],[b,1]])for(const v of M.values())if(v.length>2){v.sort((p,q)=>p[0]-q[0]);T.push({t,x:v.map(p=>p[0]),v:v.map(p=>p[1])})}
+  return T;
+}
+function pgStrands(T,k,n){                               // strand i crosses each tile edge where the number i goes in or out; it joins boundary point i to i+k
+  const E=new Map();T.forEach((t,ti)=>t.v.forEach((p,j)=>{const q=t.v[(j+1)%t.v.length],key=Math.min(p,q)+'_'+Math.max(p,q);if(!E.has(key))E.set(key,{p,q,t:[]});E.get(key).t.push(ti)}));
+  const of=(t,i)=>{const L=t.v.length,j=t.x.indexOf(i);if(j<0)return [];return [[t.v[(j+L-1)%L],t.v[j]],[t.v[j],t.v[(j+1)%L]]].map(e=>Math.min(...e)+'_'+Math.max(...e))},iv=j=>{let m=0;for(let i=0;i<k;i++)m|=1<<((j+i+n)%n);return m};
+  const out=[];for(let i=0;i<n;i++){const p=iv(i-k+0),q=iv(i-k+1);let key=Math.min(p,q)+'_'+Math.max(p,q),ti=E.has(key)?E.get(key).t[0]:-1;const path=[key];
+    while(ti>=0&&path.length<200){const two=of(T[ti],i),nx=two[0]===key?two[1]:two[0];if(!nx)break;path.push(nx);key=nx;const o=E.get(nx).t.find(x=>x!==ti);ti=o===undefined?-1:o}
+    out.push(path.map(s=>s.split('_').map(Number)))}
+  return {paths:out,edges:[...E.values()]};
+}
+function pgBuild(C,k,n){const T=pgTiles(C,k,n),s=pgStrands(T,k,n);return {C,T,paths:s.paths,edges:s.edges}}
+function pgNew(){const [k,n]=[[3,7],[4,8],[3,8],[4,9],[5,10],[3,9]][Math.floor(Math.random()*6)];PG.q={k,n,cur:pgBuild(pgCluster(k,n),k,n),old:null,mv:null,t:1,wait:0,last:0,moves:0};
+  let R=0;for(let i=0;i<k;i++)R+=Math.cos((i-(k-1)/2)*TAU/n);PG.q.R=R}
+function pgStep(a){const q=PG.q;q.t=Math.min(1,q.t+st.dtReal*1.5);q.wait+=st.dtReal;
+  if(q.t>=1&&(A.beats!==q.beat&&q.wait>0.7||q.wait>1.8)){q.beat=A.beats;q.wait=0;const M=pgMoves(q.cur.C,q.k,q.n).filter(m=>m[0]!==q.last);if(M.length){const mv=M[Math.floor(Math.random()*M.length)];q.old=q.cur;q.mv=mv;q.last=mv[1];q.cur=pgBuild(q.cur.C.map(m=>m===mv[0]?mv[1]:m),q.k,q.n);q.t=0;q.moves++}}}
+function pgPos(){const q=PG.q,sc=Math.min(W,H)*0.43/q.R,memo=new Map(),raw=m=>{let x=0,y=0;for(let i=0;i<q.n;i++)if(m>>i&1){const an=PG.a+i*TAU/q.n;x+=Math.cos(an);y+=Math.sin(an)}return [W/2+x*sc,H/2+y*sc]},e=sstep(q.t);
+  return m=>{let p=memo.get(m);if(!p){p=raw(m);if(q.mv&&q.t<1&&(m===q.mv[0]||m===q.mv[1])){const A0=raw(q.mv[0]),B0=raw(q.mv[1]);p=[A0[0]+(B0[0]-A0[0])*e,A0[1]+(B0[1]-A0[1])*e]}memo.set(m,p)}return p}}
+function pgTiling(c,a){
+  if(!PG.q)pgNew();pgStep(a);PG.a+=st.dt*0.05*st.kdirS;const q=PG.q,P=pgPos(),e=sstep(q.t),M=Math.min(W,H);
+  const draw=(G,al)=>{if(al<0.01)return;for(const t of G.T){const v=spec((t.x.reduce((s,x)=>s+x,0)/t.x.length)/(q.n-1)),pt=t.v.map(P),h=Math.hypot(pt.reduce((s,p)=>s+p[0],0)/pt.length-W/2,pt.reduce((s,p)=>s+p[1],0)/pt.length-H/2)/M;
+      c.beginPath();pt.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();
+      c.fillStyle=col((t.t?0.55:0.05)+h*0.5,t.t?32+18*v:44+16*v,al*(t.t?0.14+0.24*v:0.15+0.27*v));c.fill();
+      c.strokeStyle=col((t.t?0.55:0.05)+h*0.5+0.1,78,al*(0.35+0.4*v));c.lineWidth=DPR*(1+v*1.4);c.stroke()}};
+  if(q.old&&q.t<1)draw(q.old,1-e);draw(q.cur,e);
+  for(const m of q.cur.C){const p=P(m),v=spec(pgBits(m,q.n).reduce((s,x)=>s+x,0)/q.k/(q.n-1));softDot(c,p[0],p[1],DPR*(7+12*v),col(0.3+v*0.3,80,0.65))}
+  if(q.mv&&q.t<1){const p=P(q.mv[1]);softDot(c,p[0],p[1],M*0.07*Math.sin(q.t*Math.PI),col(0.15,80,0.5))}
+  if(S.names){label(18*DPR,26*DPR,'Positive Grassmannian Gr≥0('+q.k+','+q.n+') · each corner is one of '+q.cur.C.length+' minors that are enough to prove that all the minors are positive','info');
+    label(18*DPR,48*DPR,'On a beat, one corner jumps: p(ac)·p(bd) = p(ab)·p(cd) + p(ad)·p(bc). There is no minus sign, so positive stays positive','info');
+    if(M/DPR>560)for(const m of q.cur.C){const p=P(m);label(p[0],p[1],pgBits(m,q.n).map(x=>x+1).join(q.n>9?'·':''),'star')}}
+}
+function pgWeb(c,a){                                     // the plabic graph (an on-shell diagram) and its light paths
+  if(!PG.q)pgNew();pgStep(a);PG.a+=st.dt*0.04*st.kdirS;PG.strand+=st.dt*(0.05+a.mid*0.1+a.bass*0.08);const q=PG.q,P=pgPos(),e=sstep(q.t),M=Math.min(W,H);
+  const mid=s=>{const p=P(s[0]),r=P(s[1]);return [(p[0]+r[0])/2,(p[1]+r[1])/2]},cen=t=>{const v=t.v.map(P);return [v.reduce((s,p)=>s+p[0],0)/v.length,v.reduce((s,p)=>s+p[1],0)/v.length]},out=(p,k)=>{const d=Math.hypot(p[0]-W/2,p[1]-H/2)||1,R=M*0.46;return [W/2+(p[0]-W/2)/d*R*k,H/2+(p[1]-H/2)/d*R*k]};
+  const draw=(G,al)=>{if(al<0.01)return;const ce=G.T.map(cen);
+    c.strokeStyle=col(0.6,70,0.28*al);c.lineWidth=DPR*1.4;c.beginPath();for(const E of G.edges){const m=mid([E.p,E.q]),x=ce[E.t[0]],y=E.t.length>1?ce[E.t[1]]:out(m,1);c.moveTo(x[0],x[1]);c.lineTo(m[0],m[1]);c.lineTo(y[0],y[1])}c.stroke();
+    G.paths.forEach((path,i)=>{const v=spec(i/(q.n-1)),m=path.map(mid),pt=[out(m[0],1),...m,out(m[m.length-1],1)],L=pt.length;
+      c.strokeStyle=col(i/q.n,60+20*v,al*(0.35+0.6*v));c.lineWidth=DPR*(1.6+4*v);c.beginPath();c.moveTo(pt[0][0],pt[0][1]);for(let j=1;j<L-1;j++)c.quadraticCurveTo(pt[j][0],pt[j][1],(pt[j][0]+pt[j+1][0])/2,(pt[j][1]+pt[j+1][1])/2);c.lineTo(pt[L-1][0],pt[L-1][1]);c.stroke();
+      for(let s=0;s<3;s++){const u=((PG.strand+s/3+i*0.13)%1)*(L-2),j=Math.min(L-3,Math.floor(u)),f=u-j,A0=j?[(pt[j][0]+pt[j+1][0])/2,(pt[j][1]+pt[j+1][1])/2]:pt[0],C0=pt[j+1],B0=j===L-3?pt[L-1]:[(pt[j+1][0]+pt[j+2][0])/2,(pt[j+1][1]+pt[j+2][1])/2],g=1-f;
+        softDot(c,g*g*A0[0]+2*f*g*C0[0]+f*f*B0[0],g*g*A0[1]+2*f*g*C0[1]+f*f*B0[1],DPR*(9+14*v),col(i/q.n,84,0.9*al))}});
+    G.T.forEach((t,i)=>{const p=ce[i],r=DPR*(4+4*a.hat);c.beginPath();c.arc(p[0],p[1],r,0,TAU);c.lineWidth=DPR*1.5;c.strokeStyle='rgba(235,240,255,'+(0.75*al).toFixed(3)+')';if(!t.t){c.fillStyle='rgba(235,240,255,'+(0.8*al).toFixed(3)+')';c.fill()}c.stroke()})};
+  if(q.old&&q.t<1)draw(q.old,1-e);draw(q.cur,e);
+  if(S.names){label(18*DPR,26*DPR,'On-shell diagram of Gr≥0('+q.k+','+q.n+') · '+q.n+' particles, one light path for each. Path i always leaves at i + '+q.k,'info');
+    label(18*DPR,48*DPR,'The web changes on the beat, but the start and the end of each path do not change. That pattern (a permutation) names the cell','info')}
+}
+/* Gr≥0(2,4) has 4 dimensions. Its moment map gives a solid octahedron in 3D: one corner for each minor p12, p13, p14, p23, p24, p34.
+   The cyclic flow V → V·exp(tτ) (Galashin, Karp, Lam) moves all points to one most-symmetric point: the space is a ball. */
+function pgFlowM(h){const T=new Float64Array(16);T[1]=T[4]=T[6]=T[9]=T[11]=T[14]=h;T[3]=T[12]=-h;let R=m4id(),X=m4id();for(let i=1;i<8;i++){X=m4mul(X,T).map(x=>x/i);R=R.map((x,j)=>x+X[j])}return R}
+function pgSpawn(v){do pgSpawn0(v);while(Math.hypot(...pgPl(v))<0.05);v.o=pgOct(pgPl(v));return v}
+function pgSpawn0(v){                                     // a random point on the boundary: some column is zero, or two neighbours are parallel
+  const cut=[0,0,0,0].map(()=>Math.random()+0.12),z=Math.floor(Math.random()*4);cut[z]=0;if(Math.random()<0.35)cut[(z+1+Math.floor(Math.random()*3))%4]=0;
+  const s=cut.reduce((x,y)=>x+y,0),r=[0,0,0,0].map(()=>0.25+Math.random());if(Math.random()<0.4)r[Math.floor(Math.random()*4)]=0;let th=Math.random()*0.01;
+  for(let i=0;i<4;i++){v[i]=r[i]*Math.cos(th);v[4+i]=r[i]*Math.sin(th);th+=cut[i]/s*Math.PI}return v}
+function pgPl(v){const p=(i,j)=>v[i]*v[4+j]-v[j]*v[4+i];return [p(0,1),p(0,2),p(0,3),p(1,2),p(1,3),p(2,3)]}
+function pgOct(p){let s=0;const w=p.map(x=>x*x);for(const x of w)s+=x;return [(w[0]-w[5])/s,(w[1]-w[4])/s,(w[2]-w[3])/s]}
+function pgFlow(c,a){
+  if(!PG.pts){PG.pts=[];for(let i=0;i<620;i++){const v=pgSpawn(new Float64Array(8));v.age=Math.random()*5;v.k=Math.random();PG.pts.push(v)}}
+  const M=Math.min(W,H),F=M*1.65*(1+a.bass*0.05),h=Math.min(0.06,st.dt*(0.1+a.energy*0.25+a.kick*0.5)),E=pgFlowM(h),s3=1.0;
+  const O=[[1,0,0],[0,1,0],[0,0,1],[0,0,-1],[0,-1,0],[-1,0,0]].map(p=>view3(p.map(x=>x*s3),F)),nm=['p₁₂','p₁₃','p₁₄','p₂₃','p₂₄','p₃₄'];
+  for(let i=0;i<6;i++)for(let j=i+1;j<6;j++)if(i+j!==5){const v=spec((i+j)/10);c.strokeStyle=col(0.55+(i+j)*0.04,65+15*v,0.35+0.5*v);c.lineWidth=DPR*(1.4+2.6*v);c.beginPath();c.moveTo(O[i][0],O[i][1]);c.lineTo(O[j][0],O[j][1]);c.stroke()}
+  for(const x of [0,5])for(const y of [1,4])for(const z of [2,3]){c.fillStyle=col(0.1*(x+y+z),50,0.03+0.06*a.mid);c.beginPath();for(const [i,k] of [[x,0],[y,1],[z,2]])k?c.lineTo(O[i][0],O[i][1]):c.moveTo(O[i][0],O[i][1]);c.closePath();c.fill()}
+  c.lineCap='round';
+  for(const v of PG.pts){
+    const r=[];for(let k=0;k<2;k++)for(let j=0;j<4;j++){let s=0;for(let i=0;i<4;i++)s+=v[k*4+i]*E[i*4+j];r.push(s)}
+    let n=0;for(const x of r)n+=x*x;n=1/Math.sqrt(n);for(let i=0;i<8;i++)v[i]=r[i]*n;v.age+=st.dt;
+    const p=pgPl(v),q=pgOct(p),d=Math.hypot(q[0],q[1],q[2]);if(d<0.05||v.age>16){pgSpawn(v);v.age=0;continue}
+    const s=view3(q.map(x=>x*s3),F),s0=view3(v.o.map(x=>x*s3),F),u=p[0]*p[5]/(p[1]*p[4]+1e-9),al=Math.min(1,v.age*1.2)*clamp((d-0.05)*6,0,1)*(0.5+0.5*spec(v.k));   // u is the 4th coordinate: the colour
+    c.strokeStyle=col(0.08+u*0.75,66+18*a.hat,al);c.lineWidth=DPR*(1.6+1.6*clamp(s[2]+0.5,0,1.4));c.beginPath();c.moveTo(s0[0],s0[1]);c.lineTo(s[0]+0.01,s[1]);c.stroke();const kk=Math.min(1,st.dt*5);for(let i=0;i<3;i++)v.o[i]+=(q[i]-v.o[i])*kk;
+  }
+  softDot(c,W/2,H/2,M*(0.05+0.05*a.bass+0.03*a.kick),col(0.45,82,0.55));
+  O.forEach((p,i)=>{softDot(c,p[0],p[1],DPR*(12+16*spec(i/5)),col(0.55+i*0.07,80,0.8));if(S.names)label(p[0],p[1],nm[i],'star')});
+  if(S.names){label(18*DPR,26*DPR,'Gr≥0(2,4) · a 4D space of planes, shown as an octahedron in 3D. The colour is the 4th coordinate, p₁₂p₃₄ / p₁₃p₂₄','info');
+    label(18*DPR,48*DPR,'The cyclic flow carries every point to one perfect centre. Mathematicians used this flow to prove that the space is a ball, with no holes','info')}
+}
+/* Gr>0(3,n) as a convex polygon: each ordered triangle of corners has positive area. The pentagram map makes the next polygon inside. */
+function pgX(p,q,r,s){const a1=q[1]-p[1],b1=p[0]-q[0],c1=a1*p[0]+b1*p[1],a2=s[1]-r[1],b2=r[0]-s[0],c2=a2*r[0]+b2*r[1],d=a1*b2-a2*b1;return [(b2*c1-b1*c2)/d,(a1*c2-a2*c1)/d]}
+function pgPenta(P){const n=P.length;return P.map((_,i)=>pgX(P[(i+n-1)%n],P[(i+1)%n],P[i],P[(i+2)%n]))}
+function pgPolyNew(){const n=[7,8,9][Math.floor(Math.random()*3)];PG.poly=[];for(let i=0;i<n;i++)PG.poly.push([Math.cos(i*TAU/n),Math.sin(i*TAU/n)]);PG.ph=0;PG.r=Math.cos(TAU/n)/Math.cos(Math.PI/n)}
+function pgPolyStep(dt,sp){const P=PG.poly,n=P.length,t=st.t,q=[];let sx=0,sy=0;   // a slow wave keeps the corners in order on a circle, so the polygon stays convex
+  for(let i=0;i<n;i++){const an=i*TAU/n+0.42*TAU/n*Math.sin(t*0.31+i*2.4),x=Math.cos(an),y=Math.sin(an);q.push([x,y]);sx+=P[i][0]*x+P[i][1]*y;sy+=P[i][1]*x-P[i][0]*y}
+  const h=Math.hypot(sx,sy)||1,cs=sx/h,sn=sy/h,k=Math.min(1,dt*0.4);P.forEach((p,i)=>{const x=q[i][0]*cs-q[i][1]*sn,y=q[i][0]*sn+q[i][1]*cs;p[0]+=(x-p[0])*k;p[1]+=(y-p[1])*k});
+  PG.ph+=dt*sp;while(PG.ph>=1){PG.ph-=1;PG.gen++;PG.poly=pgPenta(PG.poly).map(p=>[p[0]/PG.r,p[1]/PG.r])}}
+function pgPentagram(c,a){
+  if(!PG.poly)pgPolyNew();pgPolyStep(st.dt,0.16+a.bass*0.35+a.kick*0.25);
+  let P=PG.poly;const n=P.length,R=Math.hypot(W,H)*0.5/Math.cos(Math.PI/n)/PG.r*Math.pow(PG.r,-PG.ph),rot=st.t*0.03,cs=Math.cos(rot),sn=Math.sin(rot),X=p=>[W/2+(p[0]*cs-p[1]*sn)*R,H/2+(p[0]*sn+p[1]*cs)*R];
+  c.lineJoin='round';
+  for(let g=0;g<14;g++){const Q=pgPenta(P),s=P.map(X),z=Q.map(X),v=spec(g/13),id=g+PG.gen,al=clamp((g+1-PG.ph)/1.5,0,1)*clamp((14-g+PG.ph)/4,0,1);
+    for(let i=0;i<n;i++){const j=(i+1)%n,b=spec(((i*3)%n)/n*0.8+0.1),y=z[(i+n-1)%n],w=z[i];   // each star point is a triangle: a positive minor
+      c.fillStyle=col(id*0.09+i*0.02,48+24*b,al*(0.1+0.42*b));c.beginPath();c.moveTo(s[i][0],s[i][1]);c.lineTo(y[0],y[1]);c.lineTo(z[(i+n-2)%n][0],z[(i+n-2)%n][1]);c.closePath();c.fill();
+      c.fillStyle=col(id*0.09+0.4,40+20*v,al*(0.05+0.2*v));c.beginPath();c.moveTo(s[i][0],s[i][1]);c.lineTo(s[j][0],s[j][1]);c.lineTo(y[0],y[1]);c.closePath();c.fill()}
+    c.strokeStyle=col(id*0.09+0.12,72+12*a.hat,al*(0.45+0.5*v));c.lineWidth=DPR*(1+3*v)*clamp(1.6-g*0.09,0.5,1.6);c.beginPath();
+    for(let i=0;i<n;i++){const p=s[i],q=s[(i+2)%n];c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1])}c.stroke();
+    P=Q}
+  softDot(c,W/2,H/2,Math.min(W,H)*(0.05+0.05*a.bass),col(PG.gen*0.09,80,0.45));
+  if(S.names){label(18*DPR,26*DPR,'Gr>0(3,'+n+') as a convex '+n+'-sided polygon · every triangle of its corners, taken in order, has a positive area','info');
+    label(18*DPR,48*DPR,'Pentagram map: the short diagonals make a new convex polygon inside, and it is positive again, without end','info')}
+}
+function positiveGr(c,a){
+  q4step(a);flyMode(PG,4);if(PG.seen!==PG.mode){if(PG.seen>=0){if(PG.mode===0)PG.q=null;if(PG.mode===3)PG.poly=null}PG.seen=PG.mode}
+  c.save();c.globalAlpha=sstep(Math.min(1,PG.mt*2));[pgTiling,pgWeb,pgFlow,pgPentagram][PG.mode](c,a);c.restore();
+}
+
+/* ---------- Amplituhedron (Arkani-Hamed and Trnka, 2013): the image Y = C·Z of the positive Grassmannian through positive data Z ----------
+   1 the solid for k=1, m=3 (a cyclic polytope), 2 the real k=1, m=4 case (NMHV gluon scattering) with its BCFW cells, 3 one-loop MHV: each point is a line (AB). */
+const AH={n:8,ex:0,s:0,cell:0,seen:-1,gn:5,gt:0,ln:null};
+const ahZ3=(i,n)=>{const f=Math.PI*(1-(i+0.5)/n);return [Math.cos(f),Math.cos(2*f),Math.cos(3*f)]};            // T1,T2,T3 of an increasing t: all ordered 4×4 minors of (1,Z) are > 0
+const ahZ4=(i,n)=>{const f=i*TAU/n;return [Math.cos(f),Math.sin(f),Math.cos(2*f),Math.sin(2*f)]};             // the trigonometric moment curve: all ordered 5×5 minors of (1,Z) are > 0
+function ahFacets(n){const F=[];for(let i=1;i<n-1;i++)F.push([0,i,i+1]);for(let i=0;i<n-2;i++)F.push([i,i+1,n-1]);return F}   // Gale's evenness rule
+function ahCells(n){const C=[];for(let i=1;i<n-1;i++)for(let j=i+2;j<n-1;j++)C.push([0,i,i+1,j,j+1]);return C}               // BCFW cells = the R-invariants [1 i i+1 j j+1]
+function ahJewel(c,a){                                   // more particles join: the jewel gets more corners and facets
+  AH.gt+=st.dtReal;if(AH.gt>3.4&&AH.gn<11||AH.gt>7){AH.gt=0;AH.gn=AH.gn<11?AH.gn+1:5}
+  const M=Math.min(W,H),F=M*1.55*(1+a.bass*0.06),n=AH.gn,e=sstep(Math.min(1,AH.gt/1.4)),V=[];
+  for(let i=0;i<n;i++){const p=ahZ3(i,n),o=n>5?ahZ3(Math.min(i,n-2),n-1):p;V.push(p.map((x,k)=>(o[k]+(x-o[k])*e)))}
+  const cn=[0,1,2].map(k=>V.reduce((s,p)=>s+p[k],0)/n),P=V.map(p=>[(p[0]-cn[0])*1.05,(p[1]-cn[1])*0.95,(p[2]-cn[2])*0.95]),s=P.map(p=>view3(p,F)),fs=ahFacets(n);
+  c.globalCompositeOperation='lighter';
+  fs.map((f,i)=>[f,i,s[f[0]][2]+s[f[1]][2]+s[f[2]][2]]).sort((x,y)=>x[2]-y[2]).forEach(([f,i,z])=>{const v=spec(i/(fs.length-1)),[p,q,r]=f.map(j=>s[j]),ar=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),lit=clamp(Math.abs(ar)/(F*F*0.05),0,1);
+    const g=c.createLinearGradient(p[0],p[1],(q[0]+r[0])/2,(q[1]+r[1])/2);g.addColorStop(0,col(i/fs.length,70,0.07+0.24*v+0.07*lit));g.addColorStop(1,col(i/fs.length+0.2,42,0.04+0.12*v+0.05*lit));
+    c.fillStyle=g;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.lineTo(r[0],r[1]);c.closePath();c.fill();
+    c.strokeStyle=col(i/fs.length+0.1,76,clamp(0.4+0.12*z+0.4*v,0.2,1));c.lineWidth=DPR*(1.3+2*v);c.stroke()});
+  s.forEach((p,i)=>{softDot(c,p[0],p[1],DPR*(12+20*spec(i/(n-1))),col(i/n,82,0.85));if(S.names)label(p[0],p[1],'Z'+(i+1),'star')});
+  if(S.names){label(18*DPR,26*DPR,'Amplituhedron, k = 1, m = 3 · '+n+' particles give '+n+' corners Z and '+fs.length+' facets','info');
+    label(18*DPR,48*DPR,'Each point inside is Y = C·Z, where C is in the positive Grassmannian. The shape is the source; space and time are not put in','info')}
+}
+function ahBCFW(c,a){
+  AH.ex+=st.dtReal*(0.14+a.energy*0.12);const M=Math.min(W,H),n=8,Cs=ahCells(n),op=sstep(clamp(0.5-0.75*Math.cos(AH.ex*TAU/2),0,1))+a.kick*0.05,F=M*(2.3-0.55*op),m=m4from(Q4.ang);
+  const pr=v=>{const q=ap4(m,v),k=2.2/(3.2-q[3]*0.8);return view3([q[0]*k*0.72,q[1]*k*0.72,q[2]*k*0.72],F)},Z=[];for(let i=0;i<n;i++)Z.push(ahZ4(i,n));
+  AH.cell=Math.floor(st.t*0.9)%Cs.length;c.globalCompositeOperation='lighter';
+  Cs.forEach((f,ci)=>{const ce=[0,1,2,3].map(k=>f.reduce((s,i)=>s+Z[i][k],0)/5),sh=1-0.22*op,p=f.map(i=>pr(Z[i].map((x,k)=>ce[k]*(1+1.15*op)+(x-ce[k])*sh))),v=spec(ci/(Cs.length-1)),hi=ci===AH.cell?0.25:0;
+    c.fillStyle=col(ci/Cs.length,55+15*v,0.006+0.016*v+hi*0.05);for(let x=0;x<5;x++)for(let y=x+1;y<5;y++)for(let z=y+1;z<5;z++){c.beginPath();c.moveTo(p[x][0],p[x][1]);c.lineTo(p[y][0],p[y][1]);c.lineTo(p[z][0],p[z][1]);c.closePath();c.fill()}
+    c.strokeStyle=col(ci/Cs.length,66+16*v,clamp(0.16+0.4*v+hi,0,1));c.lineWidth=DPR*(0.9+1.5*v+hi*3);c.beginPath();for(let x=0;x<5;x++)for(let y=x+1;y<5;y++){c.moveTo(p[x][0],p[x][1]);c.lineTo(p[y][0],p[y][1])}c.stroke();
+    for(const q of p)softDot(c,q[0],q[1],DPR*(4+6*v),col(ci/Cs.length,80,0.4))});
+  if(S.names){label(18*DPR,26*DPR,'Amplituhedron, k = 1, m = 4 (NMHV) · an 8-gluon collision (tree level). This 4D solid holds the answer, and '+Cs.length+' BCFW cells fill it exactly, with no gap and no overlap','info');
+    label(18*DPR,48*DPR,'Cell now: ['+Cs[AH.cell].map(x=>x+1).join(' ')+'] · add the '+Cs.length+' cells and you get the scattering amplitude, without hundreds of Feynman diagrams','info')}
+}
+/* one loop, MHV: a point of the amplituhedron is a line (AB) = D·Z in 3D, with D in Gr≥0(2,n) */
+function ahD(o,t,n){const w=[];let s=0;for(let i=0;i<n;i++){const x=0.06+(0.5+0.5*Math.sin(t*o.f+o.p+i*o.g))**3;w.push(x);s+=x}let th=0;return w.map((x,i)=>{const r=0.15+(0.5+0.5*Math.sin(t*o.f*0.8+o.p*2+i*1.9))**2,v=[r*Math.cos(th),r*Math.sin(th)];th+=x/s*Math.PI;return v})}
+function ahLine(D,Z){const Q=[0,1].map(k=>{const v=[0,0,0,0];D.forEach((d,i)=>{v[0]+=d[k];for(let j=0;j<3;j++)v[j+1]+=d[k]*Z[i][j]});return v}),[A0,B0]=Q,d=[1,2,3].map(j=>A0[0]*B0[j]-B0[0]*A0[j]),l=Math.hypot(...d);if(l<1e-6)return null;
+  const b=Math.abs(A0[0])>Math.abs(B0[0])?A0:B0,p=[1,2,3].map(j=>b[j]/b[0]),u=d.map(x=>x/l),h=p[0]*u[0]+p[1]*u[1]+p[2]*u[2];return [p.map((x,j)=>x-h*u[j]),u]}
+function ahLoop(c,a){
+  if(!AH.ln){AH.ln=[];for(let i=0;i<150;i++){const g=i%5;AH.ln.push({f:0.16+0.03*g,p:g*1.7+Math.floor(i/5)*0.055,g:1.1+0.45*g,s:g,j:Math.floor(i/5)})}}
+  AH.s+=st.dt*(0.5+a.mid*1.2+a.bass*0.8);const M=Math.min(W,H),F=M*1.5*(1+a.bass*0.05),n=6,Z=[],R=1.75;for(let i=0;i<n;i++)Z.push(ahZ3(i,n));
+  c.globalCompositeOperation='lighter';c.lineCap='round';
+  const zs=Z.map(p=>view3(p,F));for(let i=0;i<n;i++){const p=zs[i],q=zs[(i+1)%n],v=spec(i/(n-1));c.strokeStyle=col(i/n,78,0.55+0.4*v);c.lineWidth=DPR*(2+3*v);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke()}
+  for(const o of AH.ln){const L=ahLine(ahD(o,AH.s,n),Z);if(!L)continue;const [p,u]=L,d2=p[0]**2+p[1]**2+p[2]**2;if(d2>R*R)continue;
+    const h=Math.sqrt(R*R-d2),s=view3(p.map((x,j)=>x-u[j]*h),F),e=view3(p.map((x,j)=>x+u[j]*h),F),v=spec((o.s+o.j/30)/5),al=0.07+0.26*v,g=c.createLinearGradient(s[0],s[1],e[0]+0.01,e[1]);
+    g.addColorStop(0,col(o.s*0.17+o.j*0.004,60,0));g.addColorStop(0.5,col(o.s*0.17+o.j*0.004,70+12*v,al));g.addColorStop(1,col(o.s*0.17+o.j*0.004+0.15,60,0));
+    c.strokeStyle=g;c.lineWidth=DPR*(0.9+1.1*v);c.beginPath();c.moveTo(s[0],s[1]);c.lineTo(e[0],e[1]);c.stroke()}
+  zs.forEach((p,i)=>{softDot(c,p[0],p[1],DPR*(13+18*spec(i/(n-1))),col(i/n,84,0.9));if(S.names)label(p[0],p[1],'Z'+(i+1),'star')});
+  if(S.names){label(18*DPR,26*DPR,'One-loop amplituhedron (MHV, '+n+' gluons) · each point of the shape is a whole line of light (AB) = D·Z, with D in Gr≥0(2,'+n+')','info');
+    label(18*DPR,48*DPR,'The '+n+' corners Z are momentum twistors: the directions and energies of the particles, joined in a ring','info')}
+}
+function amplituhedron(c,a){
+  q4step(a);flyMode(AH,3);if(AH.seen!==AH.mode){AH.seen=AH.mode;AH.ex=0;AH.gn=5;AH.gt=0}
+  c.save();c.globalAlpha=sstep(Math.min(1,AH.mt*2));[ahJewel,ahBCFW,ahLoop][AH.mode](c,a);c.restore();
+}
+
+/* =====================================================================
+   HIGGS BOSON: 1 the field potential (the "Mexican hat") and symmetry breaking, 2 a collision at the LHC, 3 how the field gives mass
+   (a particle with mass zig-zags at light speed), 4 the discovery peak at 125 GeV. Masses and decay kinematics are real; events are simulated.
+   ===================================================================== */
+const HB={seen:-1,T:1,x:0.02,y:0.01,vx:0,vy:0,tr:[],t:0,ev:null,z:0,fl:[],h:null,n:0,sp:[]};
+const HB_M=125.2;                                        // Higgs mass in GeV (Particle Data Group, about 125.2)
+const hbV=(r,T)=>{const m=1-1.5*T;return (1-0.75*T)*0.62*(r**4-2*m*r*r+(m>0?m*m:0))};   // T = 1 hot early universe (a bowl), T = 0 today (a hat with its valley at r = 1)
+function hbRoll(dt,push,spin){const n=Math.max(1,Math.ceil(dt/0.008)),h=dt/n,m=1-1.5*HB.T;for(let i=0;i<n;i++){const r2=HB.x**2+HB.y**2,r=Math.sqrt(r2)+1e-6,k=-0.62*4*(r2-m)*2.2;
+    let ax=HB.x*k-HB.vx*0.42,ay=HB.y*k-HB.vy*0.42;ax+=(HB.x/r*push-HB.y/r*spin);ay+=(HB.y/r*push+HB.x/r*spin);HB.vx+=ax*h;HB.vy+=ay*h;HB.x+=HB.vx*h;HB.y+=HB.vy*h}
+  const r=Math.hypot(HB.x,HB.y);if(r>1.4){HB.x*=1.4/r;HB.y*=1.4/r;HB.vx*=0.5;HB.vy*=0.5}}
+function hbHat(c,a){
+  HB.t+=st.dtReal;if(HB.t>19){HB.t=0;HB.tr=[]}HB.T=1-sstep(clamp((HB.t-1.5)/3.5,0,1));
+  const dt=Math.min(0.05,st.dtReal||0.016),M=Math.min(W,H),F=M*1.75,today=HB.t>5;if(!today&&HB.t<1.5){HB.x*=0.94;HB.y*=0.94;HB.x+=0.002*Math.cos(st.t);HB.y+=0.002*Math.sin(st.t)}
+  hbRoll(dt,today?a.kick*2.6:0,today?0.32+a.mid*0.5:0);
+  const pt=(x,y)=>view3([x,hbV(Math.hypot(x,y),HB.T)*1.05-0.45,y],F),NR=20,NA=56,G=[];
+  for(let i=0;i<=NR;i++){const r=1.42*i/NR,row=[];for(let j=0;j<=NA;j++){const an=j*TAU/NA;row.push(pt(r*Math.cos(an),r*Math.sin(an)))}G.push(row)}
+  for(let i=1;i<=NR;i++){const v=spec((i-1)/(NR-1)),val=Math.exp(-(((1.42*i/NR)-1)**2)*18)*(1-HB.T);c.strokeStyle=col(0.55+0.35*i/NR,50+20*v+16*val,0.34+0.4*v+0.25*val);c.lineWidth=DPR*(1.2+1.6*v+1.6*val);c.beginPath();G[i].forEach((p,j)=>j?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke()}
+  c.lineWidth=DPR;c.strokeStyle=col(0.75,62,0.32+0.2*a.mid);c.beginPath();for(let j=0;j<NA;j+=2)for(let i=0;i<=NR;i++){const p=G[i][j];i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.stroke();
+  HB.tr.push([HB.x,HB.y]);if(HB.tr.length>90)HB.tr.shift();c.lineCap='round';
+  for(let i=1;i<HB.tr.length;i++){const p=pt(...HB.tr[i-1]),q=pt(...HB.tr[i]),u=i/HB.tr.length;c.strokeStyle=col(0.12,75,u*0.8);c.lineWidth=DPR*(1+5*u);c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0]+0.01,q[1]);c.stroke()}
+  const b=pt(HB.x,HB.y);softDot(c,b[0],b[1],M*(0.045+0.02*a.kick),col(0.12,80,0.75));softDot(c,b[0],b[1],M*0.016,'rgba(255,255,255,1)');
+  if(S.names){label(18*DPR,26*DPR,HB.t<1.5?'Higgs field, just after the Big Bang · the space is hot, the field rests at zero, and particles have no mass':!today?'The universe cools: the bowl becomes a hat, and the centre is not stable. The field must fall and choose a direction':'Higgs field today · the field stays in the valley at 246 GeV, everywhere in space. This gives particles their mass','info');
+    if(today)label(18*DPR,48*DPR,'A push up the wall and back is the Higgs boson (125 GeV). A move around the valley costs no energy: W and Z absorb that motion','info')}
+}
+/* ---------- collision: decays are made in the rest frame of the parent and then boosted (E, px, py, pz in GeV, beam = x) ---------- */
+function hbBoost(p,b){const b2=b[0]**2+b[1]**2+b[2]**2;if(b2<1e-12)return p.slice();const g=1/Math.sqrt(1-b2),bp=b[0]*p[1]+b[1]*p[2]+b[2]*p[3],k=(g-1)*bp/b2+g*p[0];return [g*(p[0]+bp),p[1]+k*b[0],p[2]+k*b[1],p[3]+k*b[2]]}
+function hbTwo(P,m1,m2){const M=Math.sqrt(Math.max(0,P[0]**2-P[1]**2-P[2]**2-P[3]**2)),q=Math.sqrt(Math.max(0,(M*M-(m1+m2)**2)*(M*M-(m1-m2)**2)))/(2*M),z=2*Math.random()-1,f=Math.random()*TAU,s=Math.sqrt(1-z*z),v=[q*z,q*s*Math.cos(f),q*s*Math.sin(f)],b=[P[1]/P[0],P[2]/P[0],P[3]/P[0]];
+  return [hbBoost([Math.hypot(q,m1),...v],b),hbBoost([Math.hypot(q,m2),...v.map(x=>-x)],b)]}
+function hbMass(L){const s=[0,0,0,0];for(const p of L)for(let i=0;i<4;i++)s[i]+=p[i];return Math.sqrt(Math.max(0,s[0]**2-s[1]**2-s[2]**2-s[3]**2))}
+const HB_CH=[['H → γγ','two photons · about 1 in 440 Higgs bosons'],['H → ZZ* → 4 muons','the “golden” channel · about 1 in 30 000'],['H → bb̄','two jets · the most common decay, 58 %'],['H → WW* → e ν μ ν','the neutrinos leave and are not seen']];
+function hbEvent(ch){
+  const f=Math.random()*TAU,pt=6+Math.random()*28,pz=(Math.random()*2-1)*70,H0=[Math.sqrt(HB_M**2+pt*pt+pz*pz),pz,pt*Math.cos(f),pt*Math.sin(f)],T=[],add=(p,k,q)=>T.push({p,k,q});
+  if(ch===0)for(const p of hbTwo(H0,0,0))add(p,'g',0);
+  else if(ch===1){const [z1,z2]=hbTwo(H0,91.2,18+Math.random()*14);for(const z of [z1,z2])hbTwo(z,0.106,0.106).forEach((p,i)=>add(p,'m',i?1:-1))}
+  else if(ch===2)for(const b of hbTwo(H0,4.8,4.8)){let w=[];for(let i=0;i<13;i++)w.push(-Math.log(Math.random()+1e-9));const s=w.reduce((x,y)=>x+y,0),P=Math.hypot(b[1],b[2],b[3]);for(const x of w){const e=x/s*P,r=()=>(Math.random()+Math.random()-1)*1.6,v=[b[1]*x/s+r(),b[2]*x/s+r(),b[3]*x/s+r()];add([Math.hypot(...v)||e,...v],'h',Math.random()<0.5?1:-1)}}
+  else{const [w1,w2]=hbTwo(H0,80.4,20+Math.random()*18);const [e,n1]=hbTwo(w1,0,0),[m,n2]=hbTwo(w2,0.106,0);add(e,'e',-1);add(n1,'n',0);add(m,'m',1);add(n2,'n',0)}
+  const hard=T.length;for(let i=0;i<46;i++){const p=0.45-Math.log(Math.random()+1e-9)*0.9,an=Math.random()*TAU,x=p*Math.sinh((Math.random()*2-1)*1.9);add([Math.hypot(p,x),x,p*Math.cos(an),p*Math.sin(an)],'s',Math.random()<0.5?1:-1)}
+  T.forEach(t=>{t.end={g:0.86,e:0.86,m:1.42,n:1.6,h:0.98,s:0.6}[t.k];t.c=Math.random()});
+  return {ch,T,hard,m:hbMass(T.slice(0,hard).map(t=>t.p)),t:0};
+}
+function hbAt(t,s){const p=t.p,pT=Math.hypot(p[2],p[3])||1e-6,k=t.q*2.1/pT,a=k?Math.sin(k*s)/k:s,b=k?(1-Math.cos(k*s))/k:0,u=p[2]/pT,v=p[3]/pT;return [s*p[1]/pT,u*a-v*b,v*a+u*b]}   // a helix around the beam: the magnet bends charged particles
+function hbHit(c,a){
+  HB.z+=st.dt;if(!HB.ev||HB.ev.t>4.4&&(A.beats!==HB.eb||HB.ev.t>6)){const ch=HB.ev?(HB.ev.ch+1)%4:0;HB.ev=hbEvent(ch);HB.eb=A.beats}
+  const E=HB.ev,M=Math.min(W,H),F=M*1.5*(1+a.bass*0.03),V=p=>view3(p,F),X=1.5;E.t+=st.dtReal;const t=E.t,go=clamp((t-0.7)/1.3,0,1),fd=1-sstep(clamp((t-4)/0.4,0,1));
+  for(const [R,h] of [[0.6,0.6],[0.86,0.25],[1.12,0.45]]){const v=spec(R-0.55);c.strokeStyle=col(h,55,0.12+0.3*v);c.lineWidth=DPR*(1+1.5*v);
+    c.beginPath();for(const x of [-X,-X/3,X/3,X])for(let j=0;j<=40;j++){const an=j*TAU/40,p=V([x,R*Math.cos(an),R*Math.sin(an)]);j?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}
+    for(let j=0;j<12;j++){const an=j*TAU/12,p=V([-X,R*Math.cos(an),R*Math.sin(an)]),q=V([X,R*Math.cos(an),R*Math.sin(an)]);c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1])}c.stroke()}
+  if(t<0.72){const u=1-t/0.7;for(const s of [-1,1]){const p=V([s*2.4*Math.max(0,u),0,0]),q=V([s*(2.4*Math.max(0,u)+0.5),0,0]);c.strokeStyle=col(0.15,75,0.8);c.lineWidth=DPR*4;c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke();softDot(c,p[0],p[1],M*0.035,'rgba(255,255,255,0.9)')}}
+  else{const o=V([0,0,0]),fl=Math.exp(-(t-0.7)*3);softDot(c,o[0],o[1],M*(0.03+0.16*fl),col(0.13,82,0.25+0.5*fl))}
+  if(go>0){c.lineCap='round';const C={g:[0.16,1],m:[0,1],h:[0.6,0.8],e:[0.35,1],n:[0.8,0.6],s:[0.5,0.3]};
+    for(const k of E.T){const pT=Math.hypot(k.p[2],k.p[3])||1e-6,smx=Math.min(k.end*1.2,k.q?Math.PI*pT/2.1*0.9:9),end=smx*go,n=k.k==='s'?14:26,al=C[k.k][1]*fd*(k.k==='s'?0.55+0.45*spec(k.c):0.95),L=[];
+      for(let i=0;i<=n;i++){const p=hbAt(k,end*i/n);if(Math.hypot(p[1],p[2])>k.end||Math.abs(p[0])>X*1.25)break;L.push(V(p))}if(L.length<2)continue;
+      c.setLineDash(k.k==='n'?[DPR*7,DPR*9]:[]);c.strokeStyle=k.k==='m'?'rgba(255,90,90,'+al.toFixed(3)+')':col(C[k.k][0]+(k.k==='h'?k.c*0.12:0),72,al);c.lineWidth=DPR*(k.k==='s'?1:k.k==='h'?2:4.2+2*a.kick);c.beginPath();
+      L.forEach((p,i)=>{if(i&&k.k==='g'){const q=L[i-1],d=Math.hypot(p[0]-q[0],p[1]-q[1])||1,w=DPR*5*(i%2?1:-1);c.quadraticCurveTo((p[0]+q[0])/2-(p[1]-q[1])/d*w,(p[1]+q[1])/2+(p[0]-q[0])/d*w,p[0],p[1])}else i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])});c.stroke();
+      const z=L[L.length-1];if(k.k!=='s')softDot(c,z[0],z[1],DPR*(k.k==='h'?8:14),k.k==='m'?'rgba(255,120,110,'+(0.8*fd).toFixed(3)+')':col(C[k.k][0],82,0.8*fd));
+      if(go>=1&&(k.k==='g'||k.k==='e'||k.k==='h')){let s=0,p=[0,0,0];while(s<smx&&Math.hypot(p[1],p[2])<0.86){s+=0.02;p=hbAt(k,s)}const r=Math.hypot(p[1],p[2]);if(r>0.8&&Math.abs(p[0])<X){const g=sstep(clamp((t-2)/0.4,0,1)),h=Math.min(0.5,k.p[0]/130)*(0.85+0.4*a.bass)*g,q=V(p),w=V([p[0],p[1]*(1+h/r),p[2]*(1+h/r)]);   // energy tower in the calorimeter
+          c.strokeStyle=col(k.k==='h'?0.65:0.14,68,0.75*fd);c.lineWidth=DPR*(k.k==='h'?6:13);c.lineCap='butt';c.beginPath();c.moveTo(q[0],q[1]);c.lineTo(w[0],w[1]);c.stroke();c.lineCap='round'}}}
+    c.setLineDash([])}
+  if(S.names){label(18*DPR,26*DPR,'Proton collision at the Large Hadron Collider · '+HB_CH[E.ch][0]+' · '+HB_CH[E.ch][1]+' (simulated event)','info');
+    if(go>=1)label(18*DPR,48*DPR,E.ch<2?'Add the energy and momentum of the bright tracks: mass = '+E.m.toFixed(1)+' GeV. This is the Higgs boson':E.ch===2?'Each spray of particles is a jet from one b quark. The thin curved lines are the rest of the collision':'Dashed lines are neutrinos: the detector finds only that some momentum is missing','info')}
+}
+/* ---------- mass: between flips each particle moves at light speed; the Higgs field turns it from left-handed to right-handed and back ---------- */
+const HB_P=[['Photon','no mass',0,0.16],['Electron','0.000511 GeV',0.46,0.5],['Muon','0.106 GeV',0.25,0.36],['Tau','1.78 GeV',0.15,0.75],['Bottom quark','4.2 GeV',0.095,0.62],['Top quark','173 GeV',0.036,0.02]];   // name, mass, zig-zag length (part of the width, compressed scale), colour
+function hbZig(x,L,A0){if(!L)return 0;const u=((x/L)%1+1)%1;return A0*(u<0.25?u*4:u<0.75?2-u*4:u*4-4)}
+function hbMassScene(c,a){
+  const n=HB_P.length,rh=H*0.86/n,y0=H*0.12,cs=W*0.3*(0.7+a.energy*0.5),dt=st.dt;HB.z+=dt;
+  const gx=30,gy=17;for(let i=0;i<gx;i++)for(let j=0;j<gy;j++){const x=(i+0.5)*W/gx,y=(j+0.5)*H/gy,v=spec(i/(gx-1)),w=0.5+0.5*Math.sin(x/W*9+y/H*7+st.t*0.8);c.fillStyle=col(0.55+0.1*w,55,0.12+0.2*w*(0.4+v));const r=DPR*(1+1.6*v*w);c.fillRect(x-r,y-r,2*r,2*r)}
+  c.lineCap='round';c.lineJoin='round';
+  HB_P.forEach(([nm,ms,l,hue],k)=>{const L=l*W,A0=l?Math.min(rh*0.36,L*0.7):0,y=y0+rh*(k+0.5),sl=l?A0*4/L:0,vel=cs/Math.sqrt(1+sl*sl),o=HB.fl[k]||(HB.fl[k]={x:W*0.1*k,r:[]}),x0=o.x;o.x+=vel*dt;const span=W*1.5;
+    for(let q=0;q<3;q++){const at=x=>((x+q*span/3)%span+span)%span-W*0.25,hd=at(o.x),tl=W*0.3,st1=l?Math.min(L/8,W*0.02):W*0.02;let px=hd,py=y+hbZig(px,L,A0);const v=spec(k/(n-1));
+      for(let s=st1;s<tl;s+=st1){const xx=hd-s,yy=y+hbZig(xx,L,A0),u=1-s/tl,up=yy>py;c.strokeStyle=l?col(up?hue:hue+0.33,68,u*(0.45+0.5*v)):'rgba(255,245,200,'+(u*0.8).toFixed(3)+')';c.lineWidth=DPR*(2+4*v)*(0.4+0.6*u);c.beginPath();c.moveTo(px,py);c.lineTo(xx,yy);c.stroke();px=xx;py=yy}
+      softDot(c,hd,y+hbZig(hd,L,A0),DPR*(13+12*v),col(hue,84,0.95));
+      if(l&&o.r.length<14){const h0=at(x0),b0=Math.floor((h0/L-0.25)*2),b1=Math.floor((hd/L-0.25)*2);if(b1===b0+1&&hd>0&&hd<W){const fx=(b1/2+0.25)*L;o.r.push([fx,y+hbZig(fx,L,A0),0])}}}   // a flip: the field takes part here
+    o.r=o.r.filter(r=>(r[2]+=dt*1.6)<1);for(const r of o.r){c.strokeStyle=col(0.6,78,(1-r[2])*0.6);c.lineWidth=DPR*1.6;c.beginPath();c.arc(r[0],r[1],DPR*4+r[2]*rh*0.3,0,TAU);c.stroke()}
+    if(S.names)label(W*0.02,y-rh*0.4,nm+' · '+ms,'star')});
+  if(S.names){label(18*DPR,26*DPR,'How the Higgs field gives mass · each particle always moves at light speed, but the field flips it from left-handed to right-handed and back (two colours)','info');
+    label(18*DPR,48*DPR,'More flips = more mass = slower travel. The photon does not feel the field: it goes straight, with no mass (the flip rates are on a compressed scale)','info')}
+}
+/* ---------- discovery: the two-photon mass spectrum ---------- */
+const HB_B=60,hbBg=i=>Math.exp(-(i+0.5)/HB_B*1.9),hbSg=i=>0.34*Math.exp(-0.5*(((100+i+0.5-HB_M)/1.7)**2));
+const HB_CDF=(()=>{const o=[];let s=0;for(let i=0;i<HB_B;i++){s+=hbBg(i)+hbSg(i);o.push(s)}return o})();
+function hbPeak(c,a){
+  if(!HB.h){HB.h=new Float64Array(HB_B);HB.n=0;HB.sp=[]}const dt=Math.min(0.05,st.dtReal||0.016),tot=HB_CDF[HB_B-1],x0=W*0.08,x1=W*0.94,yb=H*0.86,bw=(x1-x0)/HB_B;
+  HB.acc=(HB.acc||0)+dt*(HB.n<150?90:900)*(0.4+a.energy+a.kick*1.6);let m=Math.floor(HB.acc);HB.acc-=m;HB.full=HB.n>=9000?(HB.full||0)+dt:0;if(HB.full>14){HB.h.fill(0);HB.n=0;HB.full=0}if(HB.n<9000)while(m-->0){const r=Math.random()*tot,i=HB_CDF.findIndex(x=>x>=r);HB.h[i]++;HB.n++;if(HB.sp.length<70)HB.sp.push([i,0,Math.random(),Math.random()<hbSg(i)/(hbSg(i)+hbBg(i))])}
+  const mx=Math.max(8,HB.n/tot*1.12),hh0=H*0.64,Y=v=>yb-v/mx*hh0,X=i=>x0+(i+0.5)*bw,curve=f=>{c.beginPath();for(let i=0;i<=HB_B*3;i++){const u=i/3-0.5,p=Y(f(u)*HB.n/tot);i?c.lineTo(X(u),p):c.moveTo(X(u),p)}};
+  for(let i=0;i<HB_B;i++){const v=spec(i/(HB_B-1)),s=hbSg(i)/0.34,y=Y(HB.h[i]),g=c.createLinearGradient(0,yb,0,y-1);g.addColorStop(0,col(0.6-0.45*s,35,0.05));g.addColorStop(1,col(0.6-0.45*s,52+22*v,0.25+0.45*v+0.2*s));c.fillStyle=g;c.fillRect(x0+i*bw+DPR,y,bw-2*DPR,yb-y);
+    if(HB.h[i]>0){const e=Math.sqrt(HB.h[i]);c.strokeStyle='rgba(240,244,255,0.75)';c.lineWidth=DPR*1.3;c.beginPath();c.moveTo(X(i),Y(HB.h[i]+e));c.lineTo(X(i),Y(Math.max(0,HB.h[i]-e)));c.stroke();c.fillStyle='rgba(255,255,255,0.95)';c.beginPath();c.arc(X(i),y,DPR*(2.4+1.5*v),0,TAU);c.fill()}}
+  const sure=clamp((HB.n-1200)/2500,0,1);c.setLineDash([DPR*9,DPR*8]);c.strokeStyle=col(0.62,70,0.7);c.lineWidth=DPR*2;curve(hbBg);c.stroke();c.setLineDash([]);
+  if(sure>0){c.strokeStyle=col(0.12,72,0.95*sure);c.lineWidth=DPR*(3+3*a.kick);curve(u=>hbBg(u)+hbSg(u));c.stroke();const i=HB_M-100.5;softDot(c,X(i),Y((hbBg(i)+hbSg(i))*HB.n/tot),H*(0.08+0.06*a.bass)*sure,col(0.12,78,0.45*sure))}
+  for(const s of HB.sp){s[1]+=dt*1.5;const top=Y(HB.h[s[0]]),y=H*0.13+(top-H*0.13)*s[1]*s[1];softDot(c,X(s[0])+(s[2]-0.5)*bw*(1-s[1])*8,y,DPR*(s[3]?9:6),col(s[3]?0.12:0.55,80,0.8))}HB.sp=HB.sp.filter(s=>s[1]<1);
+  c.strokeStyle='rgba(200,212,240,0.5)';c.lineWidth=DPR*1.5;c.beginPath();c.moveTo(x0,yb);c.lineTo(x1,yb);for(let k=0;k<=6;k++){const x=x0+k*10*bw;c.moveTo(x,yb);c.lineTo(x,yb+8*DPR)}c.stroke();
+  if(S.names){for(let k=0;k<=6;k++)label(x0+k*10*bw-18*DPR,yb+20*DPR,(100+k*10)+(k===6?' GeV':''),'star');
+    label(18*DPR,26*DPR,'The discovery, 4 July 2012 · mass of photon pairs at the LHC · '+HB.n+' pairs (simulated; the peak is higher than in the real data)','info');
+    label(18*DPR,48*DPR,sure>0.5?'The peak at 125 GeV is the Higgs boson: the pairs that come from its decay all have the same mass':'Most pairs are background and have many different masses. Collect more, and look for a peak','info')}
+}
+function higgs(c,a){
+  q4step(a);if(HB.mT<14&&!viewHeld())HB.mb=Math.floor(VB.beats/16);flyMode(HB,4);   // each view tells a story, so it stays at least 14 s
+  if(HB.seen!==HB.mode){HB.seen=HB.mode;HB.t=0;HB.tr=[];HB.ev=null;HB.h=null;HB.fl=[]}
+  c.save();c.globalAlpha=sstep(Math.min(1,HB.mt*2));[hbHat,hbHit,hbMassScene,hbPeak][HB.mode](c,a);c.restore();
+}
+
 const hyp={idx:0,prev:-1,fade:1};
 function drawPoly(c,P,m,alpha,a,F){
   const pts=P.V.map(v=>{const q=ap4(m,v),k=1.9/(2.9-q[3]);const s=view3([q[0]*k,q[1]*k,q[2]*k],F);s.push(q[3]);return s});
@@ -5883,7 +6187,7 @@ function gizaStep(sc,a){
    so a peak comes back as a valley and the two halves join without a break. */
 const MOB={ph:0,ph2:0,k:3.5,k2:1.5,yaw:0,N:200};
 function mobiusWave(c,a){
-  const ks=[2.5,3.5,4.5,5.5];MOB.k=ks[Math.floor(A.beats/32)%4];
+  const ks=[2.5,3.5,4.5,5.5];MOB.k=ks[Math.floor(VB.beats/32)%4];
   const tempo=S.timbre&&live?TB.tempo:1;MOB.ph+=st.dt*(1.6+a.bass*2.2)*tempo;MOB.ph2-=st.dt*(0.9+a.mid*1.5);MOB.yaw+=st.dt*(0.06+a.mid*0.05)*st.kdirS;
   const amp=0.16+a.bass*0.22+a.kick*0.08+a.drop*0.2,amp2=0.05+a.mid*0.12,Rm=1,wid=0.32,N=MOB.N,du=TAU/N;
   const cy=Math.cos(MOB.yaw),sy=Math.sin(MOB.yaw),tp=0.55+0.12*Math.sin(st.t*0.05),cp=Math.cos(tp),sp=Math.sin(tp),F=Math.min(W,H)*1.15,cam=3.2;
@@ -6285,7 +6589,7 @@ function verseDraw(){
 }
 const ETERNAL_SCENES=[
  {name:'Mirror Lake EQ',kind:'gl',fs:FS_LAKEEQ,rs0:0.7,rsMax:1,th:0.8,dwell:2.2,
-  step(a){this.a=(this.a||0)+st.dt*(0.3+a.mid*0.4);this.b=(this.b||0)+st.dt*(0.6+a.bass*2+a.kick);this.c=0.08*Math.sin(st.t*0.03);this.e=Math.floor(A.beats/16);
+  step(a){this.a=(this.a||0)+st.dt*(0.3+a.mid*0.4);this.b=(this.b||0)+st.dt*(0.6+a.bass*2+a.kick);this.c=0.08*Math.sin(st.t*0.03);this.e=Math.floor(VB.beats/16);
     verseDraw();if(S.names)label(18*DPR,26*DPR,'Mirror Lake EQ · the middle mountains are an equalizer (their height follows the spectrum) · bars of flower-of-life circles, chevrons, fractals and hexagons stand on the shore · the lake mirrors it all','info')}},
  {name:'Eternal Voyage',kind:'gl',fs:FS_ETERNAL,rs0:0.42,rsMax:0.75,th:0.75,dwell:2.6,
   step(a){this.b=(this.b||0)+st.dt*(0.9+a.bass*2.5+a.kick*1.2+a.build*2+a.drop*4);this.a=(this.a||0)+st.dt*(0.05+a.mid*0.2)*st.kdirS;
@@ -6347,7 +6651,7 @@ void main(){
 }`;
 const GEM_SCENE={name:'Gemstones & Crystals',kind:'gl',fs:FS_GEMS,rs0:0.5,rsMax:0.85,th:0.82,dwell:2.4,
   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.15);this.b=(this.b||0)+st.dt*(0.5+a.bass);this.f=(this.f||0)+st.dt*(0.35+a.energy*0.8+a.kick*0.6);
-    const gb=Math.floor(A.beats/16)+Math.floor(st.t/20);if(this.gb!==gb){this.gb=gb;this.gi=((this.gi||0)+1)%GEMS.length;this.gt=0}this.gt=Math.min(1,(this.gt||0)+st.dtReal/1.5);
+    const gb=Math.floor(VB.beats/16)+Math.floor(VB.t/20);if(this.gb!==gb){this.gb=gb;this.gi=((this.gi||0)+1)%GEMS.length;this.gt=0}this.gt=Math.min(1,(this.gt||0)+st.dtReal/1.5);
     this.e=this.gi+(this.gt<1?0:0);this.c=0.1*Math.sin(st.t*0.05);
     const g=GEMS[this.gi];if(S.names){label(18*DPR,26*DPR,'Gemstones & crystals · '+g[0]+': '+g[1],'info');label(18*DPR,48*DPR,'The crystals grow with their frequency band · a warm light and a coloured light circle them with the beat','info')}
     else if(this.gt<1||st.t%20<4)label(18*DPR,H-30*DPR,g[0],'info')}};
@@ -6397,7 +6701,7 @@ void main(){
 }`;
 const WATER_SCENE={name:'Living Water',kind:'gl',fs:FS_WATER,rs0:0.7,rsMax:1,th:0.85,dwell:2.4,
   step(a){this.b=(this.b||0)+st.dt*(0.7+a.mid*0.8+a.kick*0.4);this.a=(this.a||0)+st.dt*(1+a.energy);this.f=(this.f||0.9)+st.dt*(0.02+a.build*0.05);
-    const mb=Math.floor(A.beats/32)+Math.floor(st.t/40);if(this.mb!==mb){this.mb=mb;this.mi=((this.mi===undefined?-1:this.mi)+1)%3}this.e=this.mi;
+    const mb=Math.floor(VB.beats/32)+Math.floor(VB.t/40);if(this.mb!==mb){this.mb=mb;this.mi=((this.mi===undefined?-1:this.mi)+1)%3}this.e=this.mi;
     const ph=((this.f%TAU)+TAU)%TAU,dayName=ph<0.2||ph>5.9?'sunrise':ph<2.9?'day':ph<3.4?'sunset':'night';
     if(S.names){label(18*DPR,26*DPR,'Living water · '+['ocean swells','a calm lake','a flowing river'][this.mi]+' · '+dayName+' · the sun and the moon move across the sky; the moon’s pull raises and lowers the tide','info');
       label(18*DPR,48*DPR,'Waves are made of several sine waves added together · the bass makes them taller, kicks send rings across the water','info')}}};
@@ -6465,7 +6769,7 @@ const NATURE2=[
     if(S.names)label(18*DPR,26*DPR,'Waterways EQ · '+(this.a<-0.4?'zoomed in: ripples on the water':this.a>0.6?'zoomed out: a whole river system':'rivers and an ocean')+' · each order of stream gets wider with its own frequency band; the ocean waves are the spectrum'+(this.c>0.6?' · floating in empty space':''),'info')}},
  {name:'Brilliant Horizons',kind:'gl',fs:FS_HORIZON,rs0:0.7,rsMax:1,th:0.8,dwell:2.2,
   step(a){this.a=(this.a||0)+st.dt*(0.4+a.mid*0.6);this.b=(this.b||0)+st.dt*(0.5+a.bass*2+a.kick);
-    const eb=Math.floor(A.beats/16)+Math.floor(st.t/18);if(this.eb!==eb){this.eb=eb;this.e=Math.floor(hh(eb*2.1)*4);this.f=Math.floor(hh(eb*3.7)*4)}
+    const eb=Math.floor(VB.beats/16)+Math.floor(VB.t/18);if(this.eb!==eb){this.eb=eb;this.e=Math.floor(hh(eb*2.1)*4);this.f=Math.floor(hh(eb*3.7)*4)}
     if(S.names)label(18*DPR,26*DPR,'Brilliant Horizons · '+['water','fire','metal','wind'][this.e]+' · '+['clear sky','storm with lightning on the kicks','a rainbow (always opposite the sun)','aurora'][this.f]+' · the mountains are an equalizer','info')}}];
 
 /* ---------- Cloudscape (GPU): fly through real 3D clouds lit by the sun, moved by the wind ---------- */
@@ -6598,7 +6902,7 @@ void main(){
 }`;
 const FIRE_SCENE={name:'Fire & Smoke',kind:'gl',fs:FS_FIRE,rs0:0.7,rsMax:1,th:0.8,dwell:2,
   step(a){this.b=(this.b||0)+st.dt*(0.8+a.energy*1.2+a.kick*0.6);const tw=0.35*Math.sin(st.t*0.13)+0.25*Math.sin(st.t*0.31)+a.bass*0.3*Math.sign(Math.sin(st.t*0.13)||1);this.a=(this.a||0)+(tw-(this.a||0))*Math.min(1,st.dtReal*1.2);
-    const wb=Math.floor(A.beats/16)+Math.floor(st.t/20);if(this.wb!==wb){this.wb=wb;this.e=Math.floor(hh(wb*4.3)*4)}
+    const wb=Math.floor(VB.beats/16)+Math.floor(VB.t/20);if(this.wb!==wb){this.wb=wb;this.e=Math.floor(hh(wb*4.3)*4)}
     if(S.names)label(18*DPR,26*DPR,'Fire & smoke · '+['a clear night','rain, with lightning on the kicks','dawn','snow'][this.e||0]+' · the wind bends the flames and carries the smoke and embers · the bass makes the fire taller','info')}};
 
 
@@ -7501,6 +7805,9 @@ const SCENES=[
   {name:'Solar System & Local Stars · Flight',kind:'terzan',terzan:true,flight:'solar',calm:true,noAuto:true,noRandom:true,dwell:99,fb:{zoom:1,rot:0,trail:0}},
   {name:'Hypercube 4D',draw:hypercube,fb:{zoom:1.0,rot:0,trail:0.7},dwell:2},
   {name:'Tesseract',draw:tesseract,fb:{zoom:1.0,rot:0,trail:0.45},dwell:2.4},
+  {name:'Positive Grassmannian',draw:positiveGr,fb:{zoom:1.0,rot:0,trail:0.35},dwell:2.6},
+  {name:'Amplituhedron',draw:amplituhedron,fb:{zoom:1.0,rot:0,trail:0.35},dwell:2.6},
+  {name:'Higgs Boson',draw:higgs,calm:true,fb:{zoom:1.0,rot:0,trail:0.3},dwell:2.8},
   {name:'Hopf Fibration',draw:hopf,fb:{zoom:1.0,rot:0,trail:0.6},dwell:2},
   {name:'Clifford Torus',draw:clifford,fb:{zoom:1.0,rot:0,trail:0.6},dwell:1.8},
   {name:'Torus Knots',draw:torusknots,fb:{zoom:1.0,rot:0,trail:0.65},dwell:1.6},
@@ -7538,9 +7845,9 @@ const SCENES=[
   {name:'Spin in Plasma',draw:spinPlasma,fb:{zoom:1.0,rot:0,trail:0.35},dwell:2},
   {name:'Health Laboratory',draw:bodyLabScene,fly:true,lab:true,calm:true,get noAuto(){return LAB.stay},fb:{zoom:1.0,rot:0,trail:0},dwell:3},
   ...(GLOK?[...GLSCENES,{name:'Möbius Flow',kind:'gl',fs:FS_MOBFLOW,rs0:0.8,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.b=(this.b||0)+st.dt*(0.25+a.bass*0.9+a.kick*0.5)*(S.timbre&&live?TB.tempo:1);this.a=0.35+0.25*Math.sin(st.t*0.05)+a.mid*0.3;this.c=0.55+0.15*Math.sin(st.t*0.03)+a.kick*0.06;this.d=[5,6,8,12][Math.floor(A.beats/32)%4];
+   step(a){this.b=(this.b||0)+st.dt*(0.25+a.bass*0.9+a.kick*0.5)*(S.timbre&&live?TB.tempo:1);this.a=0.35+0.25*Math.sin(st.t*0.05)+a.mid*0.3;this.c=0.55+0.15*Math.sin(st.t*0.03)+a.kick*0.06;this.d=[5,6,8,12][Math.floor(VB.beats/32)%4];
      if(S.names){label(18*DPR,26*DPR,'Möbius flow · z → (z − p)/(z − q): the pattern streams out of one point and spirals into another (a loxodromic Möbius map, as in the book \u201cIndra\u2019s Pearls\u201d)','info')}}},{name:'Holographic Universe',kind:'gl',fs:FS_HOLO,rs0:0.75,rsMax:1,th:0.8,dwell:1.6,
-   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.35+a.kick*0.2)*st.kdirS;this.b=0.35*Math.sin(st.t*0.07)+a.bass*0.15;this.c=0.5+0.5*Math.sin(st.t*0.045+(A.beats>>4));this.d=Math.sin(st.t*0.02)*0.3;
+   step(a){this.a=(this.a||0)+st.dt*(0.08+a.mid*0.35+a.kick*0.2)*st.kdirS;this.b=0.35*Math.sin(st.t*0.07)+a.bass*0.15;this.c=0.5+0.5*Math.sin(st.t*0.045+(VB.beats>>4));this.d=Math.sin(st.t*0.02)*0.3;
      if(S.names){label(18*DPR,26*DPR,'Holographic universe · 9 glowing points send out light waves; with a reference wave they make this interference pattern (a hologram: every piece of it holds the whole shape)','info');label(18*DPR,48*DPR,'Dennis Gabor invented holography in 1947 · Pribram and Bohm proposed holographic models of mind and matter · the 1983 Gateway report describes the universe as a hologram','info')}}},{name:'Nature & Wonders',kind:'photo',col:'nature',dwell:1.5},{name:'Ancient & Esoteric',kind:'photo',col:'ancient',dwell:1.5},{name:'MilkDrop Classics',kind:'md'},{name:'Video Synth',kind:'hy'}]:[])
 ];
 if(GLOK)SCENES.push(...ETERNAL_SCENES,GEM_SCENE,WATER_SCENE,...NATURE2,...NATURE3,FIRE_SCENE,...EARTH_SCENES);
@@ -7553,11 +7860,11 @@ SCENES.forEach(s=>{if(!s.dwell)s.dwell=DWELL[s.name]||(s.kind==='gl'?1.5:s.kind?
 /* ---------- music style: a best guess from tempo, drums, bass weight, distortion and tonality ---------- */
 const STYLES={
  ambient:{name:'Ambient / chill',pal:['Aurora','Glacier','Moonlight','Deep Sea','Nebula'],react:0.9,auto:55,trail:0.9,glow:0.9,
-   scenes:['Tesseract','Forest Canopy','Earth Flight','Music Waterfalls','Flower Fields','Fire & Smoke','Cloudscape','Silk Tapestry','Prism Light','Waterways EQ','Brilliant Horizons','Flock','Living Water','Aspen Leaves','Gemstones & Crystals','Note Patterns','Eternal Voyage','Mirror Lake EQ','Radial Echo EQ','Spin in Honey','Spin in Space','Spin in Water','Möbius Wave','Pendulum Wave','Möbius Flow','Newton Fractal','Apollonian Gasket','Song Mandala','Earth Resonance','Nature & Wonders','Holographic Universe','Nebula Flow','Northern Forest','Moonlit Ocean','Glacier Fjord','Alpine Lake','Quantum Orbitals','Flower of Life','Sri Yantra','Chakras','Earth from Orbit','Moon Phases','Night Sky','Desert Dunes','Particle Galaxy','Hopf Fibration']},
+   scenes:['Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Forest Canopy','Earth Flight','Music Waterfalls','Flower Fields','Fire & Smoke','Cloudscape','Silk Tapestry','Prism Light','Waterways EQ','Brilliant Horizons','Flock','Living Water','Aspen Leaves','Gemstones & Crystals','Note Patterns','Eternal Voyage','Mirror Lake EQ','Radial Echo EQ','Spin in Honey','Spin in Space','Spin in Water','Möbius Wave','Pendulum Wave','Möbius Flow','Newton Fractal','Apollonian Gasket','Song Mandala','Earth Resonance','Nature & Wonders','Holographic Universe','Nebula Flow','Northern Forest','Moonlit Ocean','Glacier Fjord','Alpine Lake','Quantum Orbitals','Flower of Life','Sri Yantra','Chakras','Earth from Orbit','Moon Phases','Night Sky','Desert Dunes','Particle Galaxy','Hopf Fibration']},
  edm:{name:'EDM / house / techno',pal:['Synthwave','Full Spectrum','Infrared','Golden Drift'],react:2.2,auto:21,trail:0.8,glow:1.0,
-   scenes:['Tesseract','Lava Rivers','Earth Flight','Symmetric Maze','Prism Light','Helix EQ','Brilliant Horizons','Gemstones & Crystals','Eternal Voyage','Cascade EQ','Radial Echo EQ','Spin in Plasma','Spin in Air','Möbius Flow','Pendulum Wave','Mandelbrot Zoom','Mandelbox 3D','Burning Ship','Holographic Universe','Entropy & Order','Golden Tunnel','Kaleido Bloom','MilkDrop Classics','Hypercube 4D','Video Synth','Fractal Bloom','Quasicrystal','Fib Tunnel','Starfield','Julia Set','Torus Knots','Particle Galaxy']},
+   scenes:['Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Lava Rivers','Earth Flight','Symmetric Maze','Prism Light','Helix EQ','Brilliant Horizons','Gemstones & Crystals','Eternal Voyage','Cascade EQ','Radial Echo EQ','Spin in Plasma','Spin in Air','Möbius Flow','Pendulum Wave','Mandelbrot Zoom','Mandelbox 3D','Burning Ship','Holographic Universe','Entropy & Order','Golden Tunnel','Kaleido Bloom','MilkDrop Classics','Hypercube 4D','Video Synth','Fractal Bloom','Quasicrystal','Fib Tunnel','Starfield','Julia Set','Torus Knots','Particle Galaxy']},
  bass:{name:'Bass music / dubstep / DnB',pal:['Infrared','Ember','Synthwave','Cosmic Dust'],react:2.7,auto:13,trail:0.7,glow:1.2,
-   scenes:['Tesseract','Lava Rivers','Fire & Smoke','Symmetric Maze','Helix EQ','Retro LED EQ','Cascade EQ','Spin in Plasma','Spin in Water','Möbius Wave','Burning Ship','Mandelbox 3D','Entropy & Order','Holographic Universe','MilkDrop Classics','Golden Tunnel','Starfield','Strange Attractors','Fractal Bloom','Video Synth','Deep Space','Hypercube 4D','Alien World','Clifford Torus']},
+   scenes:['Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Lava Rivers','Fire & Smoke','Symmetric Maze','Helix EQ','Retro LED EQ','Cascade EQ','Spin in Plasma','Spin in Water','Möbius Wave','Burning Ship','Mandelbox 3D','Entropy & Order','Holographic Universe','MilkDrop Classics','Golden Tunnel','Starfield','Strange Attractors','Fractal Bloom','Video Synth','Deep Space','Hypercube 4D','Alien World','Clifford Torus']},
  hiphop:{name:'Hip-hop / R&B',pal:['Gold Leaf','Red Rock','Rose Quartz','Cosmic Dust'],react:1.8,auto:34,trail:0.75,glow:0.8,
    scenes:['Symmetric Maze','Helix EQ','Living Water','Retro LED EQ','Radial Echo EQ','Spin in Air','Pendulum Wave','Lyapunov Space','Ancient & Esoteric','Entropy & Order','Spiral Scope','DNA Helix','Cymatics','Giza & Eye of Horus','Sunflower','Merkaba & Platonic Solids','Red Rock Canyon','Kaleido Bloom']},
  rock:{name:'Rock / metal',pal:['Ember','Solar Flare','Red Rock','Infrared'],react:2.2,auto:21,trail:0.7,glow:0.9,
@@ -7565,7 +7872,7 @@ const STYLES={
  pop:{name:'Pop',pal:['Rose Quartz','Golden Drift','Synthwave','Emerald'],react:1.6,auto:21,trail:0.8,glow:0.9,
    scenes:['Flower Fields','Music Waterfalls','Prism Light','Cloudscape','Flock','Helix EQ','Brilliant Horizons','Aspen Leaves','Note Patterns','Mirror Lake EQ','Radial Echo EQ','Retro LED EQ','Spin in Air','Spin in Space','Harmonic Strings','Möbius Flow','Newton Fractal','Phoenix Fractal','Nature & Wonders','Song Mandala','Kaleido Bloom','Sunflower','Flower of Life','Video Synth','Particle Galaxy','Golden Spiral','Yin-Yang & Bagua','Quantum Interference']},
  classical:{name:'Classical / acoustic',pal:['Moonlight','Gold Leaf','Glacier','Deep Sea'],react:0.8,auto:55,trail:0.88,glow:0.8,
-   scenes:['Tesseract','Earth Flight','Flower Fields','Music Waterfalls','Silk Tapestry','Cloudscape','Flock','Waterways EQ','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Eternal Voyage','Mirror Lake EQ','Spin in Honey','Spin in Space','Harmonic Strings','Pendulum Wave','Mandelbrot Zoom','Apollonian Gasket','Song Mandala','Ancient & Esoteric','Nature & Wonders','Harmonograph','Night Sky','Moon Phases','Solar System','Sri Yantra','Tree of Life','Earth from Orbit','Alpine Lake','Moonlit Ocean','Cymatics','Flower of Life']},
+   scenes:['Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Earth Flight','Flower Fields','Music Waterfalls','Silk Tapestry','Cloudscape','Flock','Waterways EQ','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Eternal Voyage','Mirror Lake EQ','Spin in Honey','Spin in Space','Harmonic Strings','Pendulum Wave','Mandelbrot Zoom','Apollonian Gasket','Song Mandala','Ancient & Esoteric','Nature & Wonders','Harmonograph','Night Sky','Moon Phases','Solar System','Sri Yantra','Tree of Life','Earth from Orbit','Alpine Lake','Moonlit Ocean','Cymatics','Flower of Life']},
  jazz:{name:'Jazz / lo-fi / soul',pal:['Cosmic Dust','Rose Quartz','Emerald','Gold Leaf'],react:1.1,auto:34,trail:0.85,glow:0.8,
    scenes:['Music Waterfalls','Forest Canopy','Fire & Smoke','Silk Tapestry','Flock','Aspen Leaves','Living Water','Note Patterns','Gemstones & Crystals','Mirror Lake EQ','Retro LED EQ','Spin in Water','Spin in Honey','Harmonic Strings','Möbius Wave','Phoenix Fractal','Lyapunov Space','Song Mandala','Holographic Universe','Ancient & Esoteric','Harmonograph','Chakras','Yin-Yang & Bagua','Northern Forest','Moonlit Ocean','Cymatics','Spiral Scope','Quantum Orbitals','DNA Helix']}
 };
@@ -7604,7 +7911,7 @@ function applyStyle(k,announce){
   S.trail=st0.trail;document.getElementById('trail').value=S.trail;S.glow=st0.glow;document.getElementById('glow').value=S.glow;
   if(S.auto){S.auto=st0.auto;document.getElementById('auto').value=S.auto}
   if(announce)toast('Style: '+st0.name+' (best guess) · visuals attuned');
-  if(S.auto&&!SCENES[S.scene].noAuto&&!st0.scenes.includes(SCENES[S.scene].name)){const i=SCENES.findIndex(x=>x.name===st0.scenes[Math.floor(Math.random()*st0.scenes.length)]);if(i>=0&&!SCENES[i].broken)setScene(i)}
+  if(S.auto&&!LOCK.v&&!SCENES[S.scene].noAuto&&!st0.scenes.includes(SCENES[S.scene].name)){const i=SCENES.findIndex(x=>x.name===st0.scenes[Math.floor(Math.random()*st0.scenes.length)]);if(i>=0&&!SCENES[i].broken)setScene(i)}
 }
 
 /* ---------- tone engine: tempo changes, flow, brightness/darkness, warmth and harshness of the sound ---------- */
@@ -8175,7 +8482,7 @@ function labScene(c,a){
   c.save();c.globalCompositeOperation='source-over';c.globalAlpha=1;
   LAB.cam.t+=dt*LAB.speed*(0.45+mus*(a.energy*0.6+a.bass*0.45))*(FLY.speed||1);
   if(a.kick>0.9)LAB.pulse=1;LAB.pulse=Math.max(0,LAB.pulse-dt*2.2);
-  if(LAB.ext){}else if(LAB.auto===-1)labJourney();else if(LAB.auto>0&&A.beats!==LAB.lastBeat&&A.beats>0&&A.beats%LAB.auto===0){LAB.mol=(LAB.mol+1)%LAB_LIST.length;labSave();labUiSync()}LAB.lastBeat=A.beats;
+  if(LAB.ext){}else if(viewHeld()){}else if(LAB.auto===-1)labJourney();else if(LAB.auto>0&&A.beats!==LAB.lastBeat&&A.beats>0&&A.beats%LAB.auto===0){LAB.mol=(LAB.mol+1)%LAB_LIST.length;labSave();labUiSync()}LAB.lastBeat=A.beats;
   // camera: one of the views, or the auto tour that glides between them
   let v=LAB.ext?LAB.ext.view:LAB.view,camA;const t=LAB.cam.t;
   if(v===6){const bl=flyMode(LAB.tour,6),A0=labCamFor(LAB.tour.prev,S,t),B0=labCamFor(LAB.tour.mode,S,t);camA=[v3.lerp(A0[0],B0[0],bl),v3.lerp(A0[1],B0[1],bl),v3.norm(v3.lerp(A0[2],B0[2],bl))];v=bl>0.5?LAB.tour.mode:LAB.tour.prev}
@@ -8889,7 +9196,7 @@ function bodyPick(){const B=BODY,sysList=B.sys==='all'?BSYS.map((_,i)=>i):[BSYS.
 function bodyLabScene(c,a){BODY.rt=(BODY.rt||0)+Math.min(0.1,st.dtReal||0.016);
   if(BODY.view==='lab'){LAB.ext=null;labScene(c,a);return}
   const B=BODY;if(!B.t0){B.t0=st.t;B.capT=st.t;B.s=B.sys==='all'?0:Math.max(0,BSYS.findIndex(s=>s.k===B.sys));B.l=0;B.allView=B.view!=='zoom'&&B.sys==='all'}
-  const holdK=1/Math.max(0.2,LAB.speed||1);if(!B.paused&&st.t-B.t0>B.hold*holdK&&(!live||A.beats%4===0||st.t-B.t0>B.hold*holdK+2.5)){
+  const holdK=1/Math.max(0.2,LAB.speed||1);if(viewHeld())B.t0=Math.max(B.t0,st.t-B.hold*holdK*0.5);else if(!B.paused&&st.t-B.t0>B.hold*holdK&&(!live||A.beats%4===0||st.t-B.t0>B.hold*holdK+2.5)){
     try{if(!B.snap||B.snap.width!==W||B.snap.height!==H){B.snap=document.createElement('canvas');B.snap.width=W;B.snap.height=H}B.snap.getContext('2d').drawImage(c.canvas,0,0)}catch(_){}
     bodyPick();B.tr=st.t}
   const sys=BSYS[B.s],L=B.allView?BSYS.find(x=>x.k==='breathe').levels[0]:sys.levels[B.l],env=LAB_ENV[sys.env]||LAB_ENV.Filters;
@@ -8964,7 +9271,7 @@ function mzBuild(){
     const path=[];let c=[rings-1,sec-1];while(c){path.unshift(c);c=prev[c[0]+','+c[1]]}MZ.walls=walls;MZ.path=path;MZ.rings=rings;MZ.sec=sec}
 }
 function symMaze(c,a){
-  const g=Math.floor(A.beats/32)+Math.floor(st.t/30);if(g!==MZ.gen){MZ.gen=g;MZ.seed++;MZ.kind=g%2;MZ.t=0;mzBuild()}
+  const g=Math.floor(VB.beats/32)+Math.floor(VB.t/30);if(g!==MZ.gen){MZ.gen=g;MZ.seed++;MZ.kind=g%2;MZ.t=0;mzBuild()}
   MZ.t+=st.dtReal||0.016;const M=Math.min(W,H),cx=W/2,cy=H/2,grow=Math.min(1,MZ.t/5),rot=st.t*0.02*st.kdirS,bands=BANDV(a);
   c.lineCap='round';
   if(MZ.kind===0){const n=MZ.n,cs=M*0.46/n;   // 4 mirrored quarters
@@ -9241,12 +9548,12 @@ function reactA(){
 function jolt(s){
   st.kdir*=-1;for(let k=0;k<6;k++)Q4.ang[k]+=(Math.random()-0.5)*s*1.4;q4flip();
   hueOff=(hueOff+137.508*(s>0.9?2:1))%360;
-  st.sym=[5,8,13][Math.floor(Math.random()*3)];st.sarms=[2,3,5][Math.floor(Math.random()*3)];
-  if(s>0.85&&(BG.on||BG.user))bgNext();
-  if(s>0.85){hypNext();knotNext();hopfS.mode=(hopfS.mode+1)%3;FOL.phase=(FOL.phase+1)%4;FOL.prog=0;tol.flash=0;hgNext();sky.pickHL=true}
+  const held=viewHeld();if(!held){st.sym=[5,8,13][Math.floor(Math.random()*3)];st.sarms=[2,3,5][Math.floor(Math.random()*3)]}
+  if(s>0.85&&(BG.on||BG.user)&&!held)bgNext();
+  if(s>0.85){if(!held){viewEvents();hgNext()}tol.flash=0;sky.pickHL=true}
   const sc=SCENES[S.scene];
   if(sc.kind==='gl'&&sc.b!==undefined)sc.b+=s*(sc.points?0.8:1.6);
-  if(sc.kind==='gl'&&sc.name==='Quantum Orbitals'&&s>0.9)orbSet(qo.pair+1);
+  if(sc.kind==='gl'&&sc.name==='Quantum Orbitals'&&s>0.9&&!held)orbSet(qo.pair+1);
   sky.camAz+=(Math.random()-0.5)*s*0.8;
   A.warp=Math.max(A.warp||0,s);
 }
@@ -9254,7 +9561,7 @@ function jolt(s){
 function transitionHit(s){
   A.impact=Math.max(A.impact,1.2);FX.shock=0;FX.fold=[3,4,5,6,8][Math.floor(Math.random()*5)];FX.foldT=0.9;
   jolt(Math.max(1,s));
-  const k=sceneKind();if(k==='photo'&&S.spin==='hits')photoSpinHit();else if(k==='md'||k==='hy'||k==='photo')presetNext(1);
+  const k=sceneKind();if(k==='photo'&&S.spin==='hits')photoSpinHit();else if((k==='md'||k==='hy'||k==='photo')&&!lockHeld())presetNext(1);
 }
 function fxStep(dt){
   FX.shock=Math.min(1,FX.shock+dt*1.5);FX.foldT=Math.max(0,FX.foldT-dt);
@@ -10336,13 +10643,13 @@ function frame(now){
   try{fretPopFrame()}catch(e){}
   fxStep(dt);focusStep(dt);
   const speed=((live?0.7+A.energy*0.45+A.build*0.5+A.drop*0.8:1)+(S.hitfx?(A.warp||0)*2.5*S.react:0))*(S.timbre&&live?(0.55+0.45*TB.tempo)*(1.12-0.24*TB.flow):1);   // faster songs move faster; flowing music glides, choppy music snaps   // louder and building music moves faster
-  st.dtReal=dt;st.dt=dt*speed;st.t+=st.dt;st.kdirS+=(st.kdir-st.kdirS)*Math.min(1,dt*1.4);   // direction changes ease in, never snapif(dt>0)fps=fps*0.95+(1/dt)*0.05;
+  st.dtReal=dt;st.dt=dt*speed;st.t+=st.dt;if(!viewHeld())VB.t+=st.dt;st.kdirS+=(st.kdir-st.kdirS)*Math.min(1,dt*1.4);   // direction changes ease in, never snapif(dt>0)fps=fps*0.95+(1/dt)*0.05;
   const gwOn=GW.on&&SCENES[S.scene].name==='Gateway'&&actx;if(gwOn)binauralStart();else if(GW.bin)binauralStop();
   render();if(ART.capture)studioCaptureFrame();if(GLOK)glAdapt(SCENES[S.scene],dt);
   lightsFrame(now,dt);
   if(!hud.classList.contains('hide')){
     drawMini();
-    if(++hudTick%10===0){lcdMood.textContent=live&&S.timbre?(moodWords().replace(/\s+/g,' ').trim()||'BALANCED')+(LT.on?' · LIGHTS':''):'';bpmEl.textContent=A.bpm?Math.round(A.bpm):'---';lcdTxt.textContent=srcLabel+' · '+SCENES[S.scene].name.toUpperCase()+(S.focus!=='all'?' · FOCUS '+FOCUS[S.focus].name.toUpperCase():'');
+    if(++hudTick%10===0){lcdMood.textContent=live&&S.timbre?(moodWords().replace(/\s+/g,' ').trim()||'BALANCED')+(LT.on?' · LIGHTS':''):'';bpmEl.textContent=A.bpm?Math.round(A.bpm):'---';lcdTxt.textContent=srcLabel+' · '+(LOCK.v?'🔒 ':'')+SCENES[S.scene].name.toUpperCase()+(S.focus!=='all'?' · FOCUS '+FOCUS[S.focus].name.toUpperCase():'');
       lcdKey.textContent=live?(A.tonal>0.4?'KEY '+NOTE[A.keyRoot]+(A.keyMinor?' MIN':' MAJ'):'KEY ?')+' · '+A.section+(STY.cur?' · '+STYLES[STY.cur].name.split(' /')[0].toUpperCase()+'?':'')+' · '+Math.round(fps)+' FPS':'NO MUSIC YET · '+Math.round(fps)+' FPS'}
   }
   window.fibwave={bass:A.bass,mid:A.mid,treb:A.treb,vol:A.vol,pulse:A.pulse,bpm:A.bpm,hue:hueDisp,kick:A.kick,snare:A.snare,hat:A.hat,energy:A.energy,section:A.section,key:NOTE[A.keyRoot]+(A.keyMinor?'m':''),bands:[A.sub,A.low,A.lowmid,A.mids,A.himid,A.pres,A.brill]};
@@ -10373,10 +10680,62 @@ function palRandomPick(){if(PALS.length<2)return;let n;do n=Math.floor(Math.rand
 palSel.value=String(S.pal);
 palSel.onchange=()=>{if(palSel.value==='rnd'){S.palRandom=true;palRandomPick()}else{S.palRandom=false;S.pal=+palSel.value}try{localStorage.setItem('fibwave.pal',palSel.value)}catch(_){}};
 try{if(localStorage.getItem('fibwave.pal')==='rnd'){palSel.value='rnd';S.palRandom=true}}catch(_){}
-function nextScene(){
-  let i=S.scene;do{i=(i+1)%SCENES.length}while(SCENES[i].broken&&i!==S.scene);return i;
+/* ---------- lock: stay on one visualization, or inside one type ---------- */
+const LOCK_TYPES={
+  golden:['Golden ratio and geometry',['Sunflower','Golden Spiral','Kaleido Bloom','Spiral Scope','Fib Tunnel','Golden Tunnel','Flower of Life','Sri Yantra','Yin-Yang & Bagua','Merkaba & Platonic Solids','Tree of Life','Symmetric Maze','Quasicrystal','Cymatics']],
+  space:['Space and sky',['Solar System','Night Sky','Live Night Sky','Moon Phases','Starfield','Deep Space','Earth, Moon & Constellations','Terzan 5 · Star Cluster Flight',"Cat's Head Nebula · Flight",'Lion Nebula · Flight','Solar System & Local Stars · Flight','Nebula Flow','Particle Galaxy','Lunar Earthrise','Earth from Orbit','Eternal Voyage','Holographic Universe']],
+  math:['Higher dimensions and math',['Hypercube 4D','Tesseract','Positive Grassmannian','Amplituhedron','Higgs Boson','Hopf Fibration','Clifford Torus','Torus Knots','Strange Attractors','Harmonograph','Möbius Wave','Möbius Flow','Pendulum Wave','Quantum Orbitals','Quantum Interference']],
+  fractal:['Fractals',['Fractal Bloom','Julia Set','Mandelbrot Zoom','Burning Ship','Newton Fractal','Phoenix Fractal','Apollonian Gasket','Lyapunov Space','Mandelbox 3D']],
+  body:['Body, mind and spirit',['Chakras','DNA Helix','Giza & Eye of Horus','Gateway','Earth Resonance','Entropy & Order','Song Mandala','Health Laboratory']],
+  music:['EQ and music',['Harmonic Strings','Note Patterns','Cascade EQ','Retro LED EQ','Radial Echo EQ','Helix EQ','Mirror Lake EQ','Waterways EQ']],
+  spin:['Physics of spin',['Spin in Space','Spin in Air','Spin in Water','Spin in Honey','Spin in Plasma']],
+  nature:['Nature and elements',['Aspen Leaves','Flock','Music Waterfalls','Flower Fields','Moonlit Ocean','Alpine Lake','Glacier Fjord','Red Rock Canyon','Desert Dunes','Green Plains Storm','Northern Forest','Alien World','Living Water','Cloudscape','Brilliant Horizons','Fire & Smoke','Lava Rivers','Forest Canopy','Earth Flight']],
+  light:['Materials and light',['Gemstones & Crystals','Silk Tapestry','Prism Light']],
+  guitar:['Guitar',['Neon Fretboard','Six Strings','Chord Wheel','Soundhole Rosette']],
+  photo:['Photos and images',['Nature & Wonders','Ancient & Esoteric','Cinematic Canvas']],
+  milk:['MilkDrop presets',['MilkDrop Classics']],
+  synth:['Video Synth patches',['Video Synth']]
+};
+const LOCK={v:''};                                   // '' = off, 'scene' = this visualization, or a key of LOCK_TYPES
+const lockType=s=>Object.keys(LOCK_TYPES).find(k=>LOCK_TYPES[k][1].includes(s.name))||'';
+const lockHeld=()=>LOCK.v==='scene';                 // one visualization: scene and preset both stay
+const lockAllows=(s,auto)=>!LOCK.v||(lockHeld()?s===SCENES[S.scene]:lockType(s)===LOCK.v&&!(auto&&s.noAuto));
+function lockUi(){
+  const el=document.getElementById('lockSel');
+  if(el.options.length<3){
+    el.textContent='';el.append(new Option('Off',''),new Option('This visualization','scene'));
+    const g=document.createElement('optgroup');g.label='One type';
+    for(const k in LOCK_TYPES)if(SCENES.some(s=>lockType(s)===k))g.appendChild(new Option(LOCK_TYPES[k][0],k));
+    el.append(g);
+  }
+  el.options[1].text=lockHeld()?'Only '+SCENES[S.scene].name:'This visualization';el.value=LOCK.v;document.getElementById('lockView').hidden=!lockHeld();
 }
+function lockSave(){try{localStorage.setItem('fibwave.lock',JSON.stringify({v:LOCK.v,scene:SCENES[S.scene].name}))}catch(_){}}
+const lockText=()=>lockHeld()?'Locked: '+SCENES[S.scene].name:LOCK.v?'Locked to type: '+LOCK_TYPES[LOCK.v][0]:'Lock off';
+function setLock(v){
+  LOCK.v=v==='scene'||LOCK_TYPES[v]?v:'';lastSceneChange=performance.now();st.sceneBeats=0;
+  if(LOCK.v&&!lockHeld()&&lockType(SCENES[S.scene])!==LOCK.v){
+    let i=SCENES.findIndex(s=>!s.broken&&lockAllows(s,true));if(i<0)i=SCENES.findIndex(s=>!s.broken&&lockAllows(s));
+    if(i>=0)setScene(i);else LOCK.v='';
+  }
+  lockUi();lockSave();toast(lockText()+(lockHeld()?'. Press Shift + L to unlock.':''));
+}
+// a scene that you select yourself takes the lock with it
+function lockFollow(){
+  if(!LOCK.v)return;
+  if(!lockHeld()){const k=lockType(SCENES[S.scene]);if(k!==LOCK.v){LOCK.v=k;toast(lockText())}}
+  lockUi();lockSave();
+}
+function stepScene(d,auto){
+  if(lockHeld()){if(!SCENES[S.scene].broken)return S.scene;LOCK.v='';lockUi();lockSave()}
+  const n=SCENES.length;let i=S.scene,c=0;
+  do{i=(i+d+n)%n}while(++c<n&&(SCENES[i].broken||!lockAllows(SCENES[i],auto)));
+  return SCENES[i].broken||!lockAllows(SCENES[i],auto)?S.scene:i;
+}
+function nextScene(auto){return stepScene(1,auto)}
+function goStep(d){if(lockHeld()){toast(lockText()+'. Press Shift + L to unlock.');return false}setScene(stepScene(d));return true}
 function randomNow(){
+  if(lockHeld()){randomizeLook();toast(lockText()+' · new look: '+PALS[S.pal].name);return}
   goRandom(true);
   setTimeout(()=>{const k=sceneKind(),p=k==='md'&&MD.vis?' · '+MD.names[MD.idx]:k==='hy'&&HY.h?' · '+HY_PATCHES[HY.idx].name:'';toast('Random: '+SCENES[S.scene].name+p+' · '+PALS[S.pal].name)},60);
 }
@@ -10398,8 +10757,14 @@ function setScene(i){
   if(SCENES[i].draw===nightsky)sky.pickHL=true;
   {const ep=document.getElementById('emPanel');ep.hidden=!SCENES[i].em;document.body.classList.toggle('emOn',!!SCENES[i].em);if(SCENES[i].em)sceneSel.blur()}
   {const lp=document.getElementById('labPanel');if(lp)lp.hidden=!(SCENES[i].lab&&LAB.panel)}
+  lockFollow();
 }
 setScene(0);
+try{const o=JSON.parse(localStorage.getItem('fibwave.lock')||'null');
+  if(o&&(o.v==='scene'||LOCK_TYPES[o.v])){const i=SCENES.findIndex(s=>s.name===o.scene);if(i>=0){setScene(i);LOCK.v=o.v==='scene'?o.v:lockType(SCENES[i])}}}catch(_){}
+lockUi();
+document.getElementById('lockView').onclick=viewStep;
+document.getElementById('lockSel').onchange=e=>{setLock(e.target.value);e.target.blur()};
 const namesBox=document.getElementById('names');
 namesBox.onchange=()=>{S.names=namesBox.checked};
 document.getElementById('order').onchange=e=>{S.random=e.target.value==='rnd';if(S.random)preloadExtras()};
@@ -10673,11 +11038,11 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1;if(i<SCENES.length)setScene(i)}
   else if(k==='r'){randomNow()}
-  else if(k==='['){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(-1);else setScene((S.scene-1+SCENES.length)%SCENES.length)}
-  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else setScene((S.scene+1)%SCENES.length)}
+  else if(k==='['){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(-1);else goStep(-1)}
+  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else if(lockHeld())viewStep();else goStep(1)}
   else if(k==='k'){S.keyColor=!S.keyColor;document.getElementById('keycol').checked=S.keyColor;toast(S.keyColor?'Key colours on':'Key colours off')}
   else if(isLive()&&(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const st5=5*DEG*sky.fov/100;if(e.key==='ArrowLeft')sky.lookAz-=st5;if(e.key==='ArrowRight')sky.lookAz+=st5;if(e.key==='ArrowUp')sky.lookAlt=Math.min(1.55,sky.lookAlt+st5);if(e.key==='ArrowDown')sky.lookAlt=Math.max(-0.35,sky.lookAlt-st5)}
-  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;setScene((S.scene+d+SCENES.length)%SCENES.length);toast(SCENES[S.scene].name)}
+  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;if(goStep(d))toast(SCENES[S.scene].name)}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const d=e.key==='ArrowUp'?1:-1;S.palRandom=false;S.pal=(S.pal+d+PALS.length)%PALS.length;palSel.value=S.pal;toast('Colours: '+PALS[S.pal].name)}
   else if(k==='i'){S.hitfx=!S.hitfx;document.getElementById('hitfx').checked=S.hitfx;toast(S.hitfx?'Hit FX on':'Hit FX off')}
   else if(k==='b'){const bx=document.getElementById('bgchk');bx.checked=!bx.checked;bx.dispatchEvent(new Event('change'));toast(BG.user?'Photo backdrop on':'Photo backdrop off')}
@@ -10686,8 +11051,9 @@ addEventListener('keydown',e=>{
   else if(k==='g'){S.film=!S.film;document.getElementById('film').checked=S.film;toast(S.film?'Film look on':'Film look off')}
   else if(k==='z'){const ks=Object.keys(LOOKS),el=document.getElementById('lookSel');el.value=ks[(ks.indexOf(CINE.look)+1)%ks.length];el.onchange()}
   else if(k==='o'){S.random=!S.random;document.getElementById('order').value=S.random?'rnd':'seq';if(S.random)preloadExtras();toast(S.random?'Scene order: random':'Scene order: in order')}
-  else if(k===' '){e.preventDefault();if(S.random)goRandom(Math.random()<0.4);else setScene(nextScene())}
+  else if(k===' '){e.preventDefault();if(S.random&&!lockHeld())goRandom(Math.random()<0.4);else goStep(1)}
   else if(k==='p'){S.palRandom=false;S.pal=(S.pal+1)%PALS.length;palSel.value=S.pal;toast('Palette: '+PALS[S.pal].name)}
+  else if(k==='l'&&e.shiftKey){setLock(LOCK.v?'':'scene')}
   else if(k==='l'){namesBox.checked=!namesBox.checked;namesBox.dispatchEvent(new Event('change'));toast(S.names?'Names on':'Names off')}
   else if(k==='a'){const o=[0,8,13,21,34,55],sel=document.getElementById('auto');S.auto=o[(o.indexOf(S.auto)+1)%o.length];sel.value=S.auto;toast(S.auto?'Auto-change every '+S.auto+' beats':'Auto-change off')}
   else if(k==='f'){toggleFs()}
