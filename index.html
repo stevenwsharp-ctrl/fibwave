@@ -355,7 +355,7 @@ body:not(.locked) #showUi{display:none}
       <button class="src primary" id="srcOffline"><b>Save an offline copy</b><span>For camping or travel. While you have internet, this downloads one file (about 5–10 MB) with MilkDrop, the video synth, the full star catalog and the fonts inside. That file works with no internet.</span></button>
     </div>
     <input type="file" id="fileIn" accept="audio/*" multiple hidden>
-    <div class="keys"><kbd>1</kbd>–<kbd>0</kbd> scene · <kbd>Space</kbd> next · <kbd>[</kbd> <kbd>]</kbd> previous/next (presets in MilkDrop) · <kbd>G</kbd> film look · <kbd>I</kbd> hit FX · <kbd>J</kbd> test a big hit · <kbd>B</kbd> photo backdrop · <kbd>U</kbd> music focus · <kbd>K</kbd> key colours · drag photos onto the window to add them to the photo scenes · <kbd>R</kbd> random · <kbd>O</kbd> random order · <kbd>P</kbd> palette · <kbd>L</kbd> names · <kbd>A</kbd> auto-change · <kbd>W</kbd> pop-out window · <kbd>←</kbd> <kbd>→</kbd> scene · <kbd>↑</kbd> <kbd>↓</kbd> colours · <kbd>Y</kbd> photo spin · <kbd>F</kbd> full screen · <kbd>T</kbd> TV mode · <kbd>C</kbd> cast help · <kbd>H</kbd> or double-click: hide controls</div>
+    <div class="keys"><kbd>1</kbd>–<kbd>0</kbd> scene · <kbd>Space</kbd> next · <kbd>[</kbd> <kbd>]</kbd> previous/next (presets in MilkDrop) · <kbd>G</kbd> film look · <kbd>I</kbd> hit FX · <kbd>J</kbd> test a big hit · <kbd>B</kbd> photo backdrop · <kbd>U</kbd> music focus · <kbd>K</kbd> key colours · drag photos onto the window to add them to the photo scenes · <kbd>R</kbd> random · <kbd>O</kbd> random order · <kbd>P</kbd> palette · <kbd>L</kbd> names · <kbd>Shift</kbd>+<kbd>L</kbd> lock this visualization · <kbd>A</kbd> auto-change · <kbd>W</kbd> pop-out window · <kbd>←</kbd> <kbd>→</kbd> scene · <kbd>↑</kbd> <kbd>↓</kbd> colours · <kbd>Y</kbd> photo spin · <kbd>F</kbd> full screen · <kbd>T</kbd> TV mode · <kbd>C</kbd> cast help · <kbd>H</kbd> or double-click: hide controls</div>
   </div>
 </div>
 
@@ -436,6 +436,7 @@ body:not(.locked) #showUi{display:none}
   </div>
   <div class="grp">
     <label class="ctl" for="scene">Scene <select id="scene"></select></label>
+    <label class="ctl" for="lockSel" title="Stay on one visualization, or on one type. Auto, drops, Match style and Random obey the lock (Shift + L)">🔒 Lock <select id="lockSel"><option value="">Off</option></select></label>
     <button class="btn" id="bRnd">Random</button>
     <label class="chk" for="names"><input type="checkbox" id="names"> Names</label>
     <label class="chk" for="verseChk" title="Show Bible verses (KJV) in Mirror Lake EQ and Eternal Voyage"><input type="checkbox" id="verseChk" checked> Verses</label>
@@ -3401,9 +3402,9 @@ function presetNext(dir){
 }
 
 /* ---------- random: the whole collection ---------- */
-function pickRandomScene(){
+function pickRandomScene(auto){
   const pool=[];
-  SCENES.forEach((s,i)=>{if(s.broken||s.noRandom||i===S.scene)return;if(s.kind==='md'&&MD.failed)return;if(s.kind==='hy'&&HY.failed)return;if(s.kind==='photo'){const C=phSlot(s.col||'nasa');if(C.failed&&!C.pool.length)return}
+  SCENES.forEach((s,i)=>{if(s.broken||s.noRandom||i===S.scene||!lockAllows(s,auto))return;if(s.kind==='md'&&MD.failed)return;if(s.kind==='hy'&&HY.failed)return;if(s.kind==='photo'){const C=phSlot(s.col||'nasa');if(C.failed&&!C.pool.length)return}
     let w=s.kind==='md'?4:s.kind==='photo'?(s.col&&s.col!=='nasa'?2:3):s.kind==='hy'?2:1;
     if(S.styleMatch&&STY.cur&&STYLES[STY.cur].scenes.includes(s.name))w*=5;      // favour scenes that suit the style
     for(let k=0;k<w;k++)pool.push(i)});
@@ -3416,8 +3417,8 @@ function randomizeLook(){
   S.film=Math.random()<0.85;document.getElementById('film').checked=S.film;
   st.kdirS=Math.random()<0.5?-1:1;
 }
-function goRandom(withLook){
-  const i=pickRandomScene();setScene(i);
+function goRandom(withLook,auto){
+  const i=pickRandomScene(auto);setScene(i);
   if(!BG.user)bgSet(GLOK&&bgAllowed()&&Math.random()<0.45);
   if(BG.on&&Math.random()<0.6)bgNext();
   if(SCENES[i].kind==='md'&&MD.vis)mdLoad(Math.floor(Math.random()*MD.names.length));
@@ -3427,13 +3428,14 @@ function goRandom(withLook){
 }
 // what happens on auto-change (beats), on a drop, or after a long quiet time
 function advance(reason){
+  if(lockHeld()){lastSceneChange=performance.now();if(S.palRandom)palRandomPick();return}   // locked: only a random palette may change
   const k=sceneKind();
   if(k==='md'||k==='hy'||k==='photo'){
-    if(S.random&&Math.random()<0.45){goRandom(reason==='drop'||Math.random()<0.5);return}
+    if(S.random&&Math.random()<0.45){goRandom(reason==='drop'||Math.random()<0.5,true);return}
     presetNext(1);lastSceneChange=performance.now();return;
   }
-  if(S.random){goRandom(reason==='drop'||Math.random()<0.4);return}
-  setScene(nextScene());
+  if(S.random){goRandom(reason==='drop'||Math.random()<0.4,true);return}
+  setScene(nextScene(true));
 }
 function preloadExtras(){if(GLOK&&!MD.vis)setTimeout(()=>{mdInit();hyInit();photoInit('nasa')},1200)}
 
@@ -7891,7 +7893,7 @@ function applyStyle(k,announce){
   S.trail=st0.trail;document.getElementById('trail').value=S.trail;S.glow=st0.glow;document.getElementById('glow').value=S.glow;
   if(S.auto){S.auto=st0.auto;document.getElementById('auto').value=S.auto}
   if(announce)toast('Style: '+st0.name+' (best guess) · visuals attuned');
-  if(S.auto&&!SCENES[S.scene].noAuto&&!st0.scenes.includes(SCENES[S.scene].name)){const i=SCENES.findIndex(x=>x.name===st0.scenes[Math.floor(Math.random()*st0.scenes.length)]);if(i>=0&&!SCENES[i].broken)setScene(i)}
+  if(S.auto&&!LOCK.v&&!SCENES[S.scene].noAuto&&!st0.scenes.includes(SCENES[S.scene].name)){const i=SCENES.findIndex(x=>x.name===st0.scenes[Math.floor(Math.random()*st0.scenes.length)]);if(i>=0&&!SCENES[i].broken)setScene(i)}
 }
 
 /* ---------- tone engine: tempo changes, flow, brightness/darkness, warmth and harshness of the sound ---------- */
@@ -9541,7 +9543,7 @@ function jolt(s){
 function transitionHit(s){
   A.impact=Math.max(A.impact,1.2);FX.shock=0;FX.fold=[3,4,5,6,8][Math.floor(Math.random()*5)];FX.foldT=0.9;
   jolt(Math.max(1,s));
-  const k=sceneKind();if(k==='photo'&&S.spin==='hits')photoSpinHit();else if(k==='md'||k==='hy'||k==='photo')presetNext(1);
+  const k=sceneKind();if(k==='photo'&&S.spin==='hits')photoSpinHit();else if((k==='md'||k==='hy'||k==='photo')&&!lockHeld())presetNext(1);
 }
 function fxStep(dt){
   FX.shock=Math.min(1,FX.shock+dt*1.5);FX.foldT=Math.max(0,FX.foldT-dt);
@@ -10629,7 +10631,7 @@ function frame(now){
   lightsFrame(now,dt);
   if(!hud.classList.contains('hide')){
     drawMini();
-    if(++hudTick%10===0){lcdMood.textContent=live&&S.timbre?(moodWords().replace(/\s+/g,' ').trim()||'BALANCED')+(LT.on?' · LIGHTS':''):'';bpmEl.textContent=A.bpm?Math.round(A.bpm):'---';lcdTxt.textContent=srcLabel+' · '+SCENES[S.scene].name.toUpperCase()+(S.focus!=='all'?' · FOCUS '+FOCUS[S.focus].name.toUpperCase():'');
+    if(++hudTick%10===0){lcdMood.textContent=live&&S.timbre?(moodWords().replace(/\s+/g,' ').trim()||'BALANCED')+(LT.on?' · LIGHTS':''):'';bpmEl.textContent=A.bpm?Math.round(A.bpm):'---';lcdTxt.textContent=srcLabel+' · '+(LOCK.v?'🔒 ':'')+SCENES[S.scene].name.toUpperCase()+(S.focus!=='all'?' · FOCUS '+FOCUS[S.focus].name.toUpperCase():'');
       lcdKey.textContent=live?(A.tonal>0.4?'KEY '+NOTE[A.keyRoot]+(A.keyMinor?' MIN':' MAJ'):'KEY ?')+' · '+A.section+(STY.cur?' · '+STYLES[STY.cur].name.split(' /')[0].toUpperCase()+'?':'')+' · '+Math.round(fps)+' FPS':'NO MUSIC YET · '+Math.round(fps)+' FPS'}
   }
   window.fibwave={bass:A.bass,mid:A.mid,treb:A.treb,vol:A.vol,pulse:A.pulse,bpm:A.bpm,hue:hueDisp,kick:A.kick,snare:A.snare,hat:A.hat,energy:A.energy,section:A.section,key:NOTE[A.keyRoot]+(A.keyMinor?'m':''),bands:[A.sub,A.low,A.lowmid,A.mids,A.himid,A.pres,A.brill]};
@@ -10660,10 +10662,62 @@ function palRandomPick(){if(PALS.length<2)return;let n;do n=Math.floor(Math.rand
 palSel.value=String(S.pal);
 palSel.onchange=()=>{if(palSel.value==='rnd'){S.palRandom=true;palRandomPick()}else{S.palRandom=false;S.pal=+palSel.value}try{localStorage.setItem('fibwave.pal',palSel.value)}catch(_){}};
 try{if(localStorage.getItem('fibwave.pal')==='rnd'){palSel.value='rnd';S.palRandom=true}}catch(_){}
-function nextScene(){
-  let i=S.scene;do{i=(i+1)%SCENES.length}while(SCENES[i].broken&&i!==S.scene);return i;
+/* ---------- lock: stay on one visualization, or inside one type ---------- */
+const LOCK_TYPES={
+  golden:['Golden ratio and geometry',['Sunflower','Golden Spiral','Kaleido Bloom','Spiral Scope','Fib Tunnel','Golden Tunnel','Flower of Life','Sri Yantra','Yin-Yang & Bagua','Merkaba & Platonic Solids','Tree of Life','Symmetric Maze','Quasicrystal','Cymatics']],
+  space:['Space and sky',['Solar System','Night Sky','Live Night Sky','Moon Phases','Starfield','Deep Space','Earth, Moon & Constellations','Terzan 5 · Star Cluster Flight',"Cat's Head Nebula · Flight",'Lion Nebula · Flight','Solar System & Local Stars · Flight','Nebula Flow','Particle Galaxy','Lunar Earthrise','Earth from Orbit','Eternal Voyage','Holographic Universe']],
+  math:['Higher dimensions and math',['Hypercube 4D','Tesseract','Hopf Fibration','Clifford Torus','Torus Knots','Strange Attractors','Harmonograph','Möbius Wave','Möbius Flow','Pendulum Wave','Quantum Orbitals','Quantum Interference']],
+  fractal:['Fractals',['Fractal Bloom','Julia Set','Mandelbrot Zoom','Burning Ship','Newton Fractal','Phoenix Fractal','Apollonian Gasket','Lyapunov Space','Mandelbox 3D']],
+  body:['Body, mind and spirit',['Chakras','DNA Helix','Giza & Eye of Horus','Gateway','Earth Resonance','Entropy & Order','Song Mandala','Health Laboratory']],
+  music:['EQ and music',['Harmonic Strings','Note Patterns','Cascade EQ','Retro LED EQ','Radial Echo EQ','Helix EQ','Mirror Lake EQ','Waterways EQ']],
+  spin:['Physics of spin',['Spin in Space','Spin in Air','Spin in Water','Spin in Honey','Spin in Plasma']],
+  nature:['Nature and elements',['Aspen Leaves','Flock','Music Waterfalls','Flower Fields','Moonlit Ocean','Alpine Lake','Glacier Fjord','Red Rock Canyon','Desert Dunes','Green Plains Storm','Northern Forest','Alien World','Living Water','Cloudscape','Brilliant Horizons','Fire & Smoke','Lava Rivers','Forest Canopy','Earth Flight']],
+  light:['Materials and light',['Gemstones & Crystals','Silk Tapestry','Prism Light']],
+  guitar:['Guitar',['Neon Fretboard','Six Strings','Chord Wheel','Soundhole Rosette']],
+  photo:['Photos and images',['Nature & Wonders','Ancient & Esoteric','Cinematic Canvas']],
+  milk:['MilkDrop presets',['MilkDrop Classics']],
+  synth:['Video Synth patches',['Video Synth']]
+};
+const LOCK={v:''};                                   // '' = off, 'scene' = this visualization, or a key of LOCK_TYPES
+const lockType=s=>Object.keys(LOCK_TYPES).find(k=>LOCK_TYPES[k][1].includes(s.name))||'';
+const lockHeld=()=>LOCK.v==='scene';                 // one visualization: scene and preset both stay
+const lockAllows=(s,auto)=>!LOCK.v||(lockHeld()?s===SCENES[S.scene]:lockType(s)===LOCK.v&&!(auto&&s.noAuto));
+function lockUi(){
+  const el=document.getElementById('lockSel');
+  if(el.options.length<3){
+    el.textContent='';el.append(new Option('Off',''),new Option('This visualization','scene'));
+    const g=document.createElement('optgroup');g.label='One type';
+    for(const k in LOCK_TYPES)if(SCENES.some(s=>lockType(s)===k))g.appendChild(new Option(LOCK_TYPES[k][0],k));
+    el.append(g);
+  }
+  el.options[1].text=lockHeld()?'Only '+SCENES[S.scene].name:'This visualization';el.value=LOCK.v;
 }
+function lockSave(){try{localStorage.setItem('fibwave.lock',JSON.stringify({v:LOCK.v,scene:SCENES[S.scene].name}))}catch(_){}}
+const lockText=()=>lockHeld()?'Locked: '+SCENES[S.scene].name:LOCK.v?'Locked to type: '+LOCK_TYPES[LOCK.v][0]:'Lock off';
+function setLock(v){
+  LOCK.v=v==='scene'||LOCK_TYPES[v]?v:'';lastSceneChange=performance.now();st.sceneBeats=0;
+  if(LOCK.v&&!lockHeld()&&lockType(SCENES[S.scene])!==LOCK.v){
+    let i=SCENES.findIndex(s=>!s.broken&&lockAllows(s,true));if(i<0)i=SCENES.findIndex(s=>!s.broken&&lockAllows(s));
+    if(i>=0)setScene(i);else LOCK.v='';
+  }
+  lockUi();lockSave();toast(lockText()+(lockHeld()?'. Press Shift + L to unlock.':''));
+}
+// a scene that you select yourself takes the lock with it
+function lockFollow(){
+  if(!LOCK.v)return;
+  if(!lockHeld()){const k=lockType(SCENES[S.scene]);if(k!==LOCK.v){LOCK.v=k;toast(lockText())}}
+  lockUi();lockSave();
+}
+function stepScene(d,auto){
+  if(lockHeld()){if(!SCENES[S.scene].broken)return S.scene;LOCK.v='';lockUi();lockSave()}
+  const n=SCENES.length;let i=S.scene,c=0;
+  do{i=(i+d+n)%n}while(++c<n&&(SCENES[i].broken||!lockAllows(SCENES[i],auto)));
+  return SCENES[i].broken||!lockAllows(SCENES[i],auto)?S.scene:i;
+}
+function nextScene(auto){return stepScene(1,auto)}
+function goStep(d){if(lockHeld()){toast(lockText()+'. Press Shift + L to unlock.');return false}setScene(stepScene(d));return true}
 function randomNow(){
+  if(lockHeld()){randomizeLook();toast(lockText()+' · new look: '+PALS[S.pal].name);return}
   goRandom(true);
   setTimeout(()=>{const k=sceneKind(),p=k==='md'&&MD.vis?' · '+MD.names[MD.idx]:k==='hy'&&HY.h?' · '+HY_PATCHES[HY.idx].name:'';toast('Random: '+SCENES[S.scene].name+p+' · '+PALS[S.pal].name)},60);
 }
@@ -10685,8 +10739,13 @@ function setScene(i){
   if(SCENES[i].draw===nightsky)sky.pickHL=true;
   {const ep=document.getElementById('emPanel');ep.hidden=!SCENES[i].em;document.body.classList.toggle('emOn',!!SCENES[i].em);if(SCENES[i].em)sceneSel.blur()}
   {const lp=document.getElementById('labPanel');if(lp)lp.hidden=!(SCENES[i].lab&&LAB.panel)}
+  lockFollow();
 }
 setScene(0);
+try{const o=JSON.parse(localStorage.getItem('fibwave.lock')||'null');
+  if(o&&(o.v==='scene'||LOCK_TYPES[o.v])){const i=SCENES.findIndex(s=>s.name===o.scene);if(i>=0){setScene(i);LOCK.v=o.v==='scene'?o.v:lockType(SCENES[i])}}}catch(_){}
+lockUi();
+document.getElementById('lockSel').onchange=e=>{setLock(e.target.value);e.target.blur()};
 const namesBox=document.getElementById('names');
 namesBox.onchange=()=>{S.names=namesBox.checked};
 document.getElementById('order').onchange=e=>{S.random=e.target.value==='rnd';if(S.random)preloadExtras()};
@@ -10960,11 +11019,11 @@ addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(/^[0-9]$/.test(k)){const i=k==='0'?9:+k-1;if(i<SCENES.length)setScene(i)}
   else if(k==='r'){randomNow()}
-  else if(k==='['){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(-1);else setScene((S.scene-1+SCENES.length)%SCENES.length)}
-  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else setScene((S.scene+1)%SCENES.length)}
+  else if(k==='['){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(-1);else goStep(-1)}
+  else if(k===']'){if(sceneKind()==='md'||sceneKind()==='hy'||sceneKind()==='photo')presetNext(1);else goStep(1)}
   else if(k==='k'){S.keyColor=!S.keyColor;document.getElementById('keycol').checked=S.keyColor;toast(S.keyColor?'Key colours on':'Key colours off')}
   else if(isLive()&&(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const st5=5*DEG*sky.fov/100;if(e.key==='ArrowLeft')sky.lookAz-=st5;if(e.key==='ArrowRight')sky.lookAz+=st5;if(e.key==='ArrowUp')sky.lookAlt=Math.min(1.55,sky.lookAlt+st5);if(e.key==='ArrowDown')sky.lookAlt=Math.max(-0.35,sky.lookAlt-st5)}
-  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;setScene((S.scene+d+SCENES.length)%SCENES.length);toast(SCENES[S.scene].name)}
+  else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const d=e.key==='ArrowRight'?1:-1;if(goStep(d))toast(SCENES[S.scene].name)}
   else if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();const d=e.key==='ArrowUp'?1:-1;S.palRandom=false;S.pal=(S.pal+d+PALS.length)%PALS.length;palSel.value=S.pal;toast('Colours: '+PALS[S.pal].name)}
   else if(k==='i'){S.hitfx=!S.hitfx;document.getElementById('hitfx').checked=S.hitfx;toast(S.hitfx?'Hit FX on':'Hit FX off')}
   else if(k==='b'){const bx=document.getElementById('bgchk');bx.checked=!bx.checked;bx.dispatchEvent(new Event('change'));toast(BG.user?'Photo backdrop on':'Photo backdrop off')}
@@ -10973,8 +11032,9 @@ addEventListener('keydown',e=>{
   else if(k==='g'){S.film=!S.film;document.getElementById('film').checked=S.film;toast(S.film?'Film look on':'Film look off')}
   else if(k==='z'){const ks=Object.keys(LOOKS),el=document.getElementById('lookSel');el.value=ks[(ks.indexOf(CINE.look)+1)%ks.length];el.onchange()}
   else if(k==='o'){S.random=!S.random;document.getElementById('order').value=S.random?'rnd':'seq';if(S.random)preloadExtras();toast(S.random?'Scene order: random':'Scene order: in order')}
-  else if(k===' '){e.preventDefault();if(S.random)goRandom(Math.random()<0.4);else setScene(nextScene())}
+  else if(k===' '){e.preventDefault();if(S.random&&!lockHeld())goRandom(Math.random()<0.4);else goStep(1)}
   else if(k==='p'){S.palRandom=false;S.pal=(S.pal+1)%PALS.length;palSel.value=S.pal;toast('Palette: '+PALS[S.pal].name)}
+  else if(k==='l'&&e.shiftKey){setLock(LOCK.v?'':'scene')}
   else if(k==='l'){namesBox.checked=!namesBox.checked;namesBox.dispatchEvent(new Event('change'));toast(S.names?'Names on':'Names off')}
   else if(k==='a'){const o=[0,8,13,21,34,55],sel=document.getElementById('auto');S.auto=o[(o.indexOf(S.auto)+1)%o.length];sel.value=S.auto;toast(S.auto?'Auto-change every '+S.auto+' beats':'Auto-change off')}
   else if(k==='f'){toggleFs()}
